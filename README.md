@@ -9,6 +9,12 @@ The whole debugging workflow of this project is fully decoupled from the officia
 - Debug Hardware: SEGGER J-Link Probe
 - Debug Software: SEGGER Ozone GUI Debugger
 
-## 
+## Build by makefile
+
+- Usage: make.bat [OPTIONS]
+- Targets: build / clean
+- Example_build: make.bat build TOOLCHAIN=gcc
+- Example_clean: make.bat clean
+
 
 
