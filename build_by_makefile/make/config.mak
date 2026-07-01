@@ -37,7 +37,7 @@ DEV_DIR := ../$(ROOT_DIR)
 # Path to the root directory of development structure
 ################################################################################
 BUILD_DIR := $(ROOT_DIR)
-LINKCMD_DEV_DIR := $(DEV_DIR)/Platform/linkfiles
+LINKCMD_DEV_DIR := $(DEV_DIR)/build_by_makefile/linkfiles
 
 ################################################################################
 # Setup internal directories
@@ -47,11 +47,11 @@ MAKE_DEV_DIR := $(BUILD_DIR)/make
 ################################################################################
 # Setup directories
 ################################################################################
-DEV_STARTUP_SRC   :=  $(DEV_DIR)/Platform/src/startup
-DEV_STARTUP_INC   :=  $(DEV_DIR)/Platform/include/startup
+DEV_STARTUP_SRC   :=  $(DEV_DIR)/build_by_makefile/src/startup
+DEV_STARTUP_INC   :=  $(DEV_DIR)/build_by_makefile/include/startup
 
-DEV_SERVICES_SRC  :=  $(DEV_DIR)/Platform/src/services
-DEV_SERVICES_INC  :=  $(DEV_DIR)/Platform/include/services
+DEV_SERVICES_SRC  :=  $(DEV_DIR)/build_by_makefile/src/services
+DEV_SERVICES_INC  :=  $(DEV_DIR)/build_by_makefile/include/services
 
 
 DEV_MCAL_SRC  :=  $(DEV_DIR)/BSW/Mcal

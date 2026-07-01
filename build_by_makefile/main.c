@@ -28,7 +28,9 @@ extern "C"{
  2) needed interfaces from external units
  3) internal and external interfaces from this unit
 ==================================================================================================*/
-#include "main_includes.h"
+#include "typedefs.h"
+#include "modules.h"
+#include "sys_init.h"
 #include "Mcu.h"
 
 
