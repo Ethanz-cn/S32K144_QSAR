@@ -16,5 +16,6 @@ The whole debugging workflow of this project is fully decoupled from the officia
 - Example_build: make.bat build TOOLCHAIN=gcc
 - Example_clean: make.bat clean
 
-
+The makefile-based compilation is only used for the initial verification of the software operation. In the master branch, cmake is adopted for subsequent compilation.
+This folder contains all the startup files and main.c, that compiled by the makefile. However, for the module of Mcal MCU, it relies on an external path.
 
