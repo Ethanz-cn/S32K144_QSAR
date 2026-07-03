@@ -46,8 +46,7 @@ LINKER_DEFS      :=    $(LINKER_DEFS_GCC_FLASH)
 # Add Platform specific statup and vector files
 ################################################################################
 
-SRC_FILES       +=  $(DEV_DIR)/Main/src/main.c                    
-INCLUDE_DIRS    +=  $(DEV_DIR)/Main/inc
+SRC_FILES       +=  $(DEV_DIR)/build_by_makefile/main.c                    
 
 #include services source files and header folders to build system
 SRC_FILES += $(DEV_SERVICES_SRC)/string/StringLib.c

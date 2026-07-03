@@ -3,7 +3,5 @@
 
 /*platform include*/
 #include "typedefs.h"
-#include "modules.h"
-#include "sys_init.h"
 
 #endif

@@ -111,7 +111,6 @@ int main(void)
 
     // Port_Init(&PortConfigSet);
 
-    sys_enableAllInterrupts();
 
     while(1)
     {
