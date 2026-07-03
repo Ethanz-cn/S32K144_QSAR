@@ -23,7 +23,7 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
          └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
          └──CMakeLists.txt 
      └──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
- ├──build_by_makefile/ #Compilation manner used in the Makefile (Make a copy here, and no longer used in this project)
+ ├──build_by_makefile/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
      └──CMakeLists.txt
@@ -42,11 +42,11 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 
 ## Building Environment
 
-Two compilation manners are provided in this project: the primary **CMake & Ninja** build system and a legacy Makefile build solution.
+Two compilation manners are provided in this project: the primary **CMake & Ninja** build system and a legacy  **Makefile build**  solution.
 
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 
-The `build_by_makefile/` directory only serves as a historical backup reference. It retains the original Makefile build code (startup assembly, main.c, etc.) but is no longer used for routine compilation.
+The  **Makefile build**  workflow in the `build_by_makefile/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 
 ## Debugging Environment
 
@@ -56,5 +56,5 @@ The `build_by_makefile/` directory only serves as a historical backup reference.
 ## Reference and Copyright
 
 - Reference for **CMake & Ninja** build system comes from author: https://gitee.com/qq353838430
-- Reference for Makefile build solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.5_ .
+- Reference for  **Makefile build**  solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.1_  (no demo suppied after this version).
 - The MCAL original source code under `BSW/Mcal/Mcal_Modules/` is not submitted to remote repository, which provided by NXP. And it is not avaliable in the remote repository for copyright.
