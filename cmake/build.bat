@@ -1,30 +1,29 @@
 @echo off
 chcp 65001 >nul
-echo ======================================
-echo  QSAR 一键编译脚本
-echo  执行流程：创建build目录 → cmake生成ninja构建文件 → 编译固件
-echo ======================================
+echo ======================================================================
+echo  QSAR one-click compilation script
+echo ======================================================================
 
-:: 切换到cmake脚本根目录
 cd /d "%~dp0"
 
-:: 创建build文件夹，不存在则新建
-if not exist build (
-    mkdir build
-    echo 已创建build编译目录
+:: clean build folder before build
+if exist build (
+    rmdir /s /q build
+    echo Old build cache and ninja build files have been cleared
 )
+mkdir build
 
 cd build
 echo.
-echo 正在执行 cmake .. 生成Ninja构建规则
-cmake ..
+echo Use Ninja as generator
+cmake -C ../PreLoad.cmake ..
 
 echo.
-echo 开始编译工程 cmake --build .
+echo Start building: cmake --build .
 cmake --build .
 
 echo.
-echo ======================================
-echo 编译执行完成，elf/hex/s19/map 输出至build文件夹
-echo ======================================
+echo ======================================================================
+echo Compilation complete, firmware output in the build directory
+echo ======================================================================
 pause

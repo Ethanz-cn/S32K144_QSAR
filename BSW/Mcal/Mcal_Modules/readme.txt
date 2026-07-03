@@ -1,1 +1,1 @@
-This module is the original MCAL source provided by NXP, and not avaliable in the remote repository for copyright.
+This module is the original MCAL source provided by NXP, and not available in the remote repository for copyright.

@@ -57,4 +57,4 @@ The  **Makefile build**  workflow in the `build_by_makefile/` directory only ser
 
 - Reference for **CMake & Ninja** build system comes from author: https://gitee.com/qq353838430
 - Reference for  **Makefile build**  solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.1_  (no demo suppied after this version).
-- The MCAL original source code under `BSW/Mcal/Mcal_Modules/` is not submitted to remote repository, which provided by NXP. And it is not avaliable in the remote repository for copyright.
+- The MCAL original source code under `BSW/Mcal/Mcal_Modules/` is supplied by NXP. It is not uploaded to the repository due to copyright restrictions.

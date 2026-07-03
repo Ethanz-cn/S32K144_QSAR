@@ -14,24 +14,23 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/gcc_arm_eabi_toolchain.cmake)
 set(CMAKE_TOOLCHAIN_FILE "gcc_arm_eabi_toolchain.cmake")
 set(target_name "S32K144_QSAR")
 
-# ========== 仅此处重构相对路径，完全匹配截图目录结构，无任何绝对路径 ==========
+# set root directory ----------------------------------------------------------
 set(ROOT_DIR ${CMAKE_SOURCE_DIR}/../)
 
-# 源码&头文件目录，按项目分层定义
+# define folder
 set(src_folder  
-    # Main应用层
+    ${ROOT_DIR}/ASW
+    ${ROOT_DIR}/BSW
     ${ROOT_DIR}/Main
-    # Platform底层平台层
     ${ROOT_DIR}/Platform/devices
-    # 新增BSW-MCAL所有红框路径
-    ${ROOT_DIR}/BSW/Mcal
+    
 )
 
-# asm启动文件路径（匹配截图Startup_Code）
+# asm startup file
 set(asm_files "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
 SET_SOURCE_FILES_PROPERTIES(${asm_files} PROPERTIES LANGUAGE ASM)
 
-# 链接脚本路径（Platform下Linker_Files）
+# link file
 set(link_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash.ld")
 
 # .a .o .obj .so .lib files folder , can not recursive find
