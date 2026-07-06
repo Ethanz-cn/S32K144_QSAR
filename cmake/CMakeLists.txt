@@ -1,220 +1,119 @@
 # -----------------------------------------------------------------------------
-#  Cmake File for cross paltform build
-#  File Name      :  CMakeLists.txt
+#  Cmake File for cross paltform build - TOP LEVEL
+#  File Name      :  cmake/CMakeLists.txt
 #  CMake Version  :  V3.17.2
-#  Author         :  shibo jiang  
-#  Instructions   :  Initial file.             2020/12/19                 V0.1
-# 
+#  Author         :  shibo jiang
 # -----------------------------------------------------------------------------
+cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 
-# user config -----------------------------------------------------------------
-# whehter use debug mode, ON/OFF
+# ===================== 1. 全局用户配置 =====================
 option(CMAKE_DEBUG "Whether use debug type" ON)
+set(target_name "S32K144_QSAR")
+# 加载交叉编译器工具链
 include(${CMAKE_CURRENT_SOURCE_DIR}/gcc_arm_eabi_toolchain.cmake)
 set(CMAKE_TOOLCHAIN_FILE "gcc_arm_eabi_toolchain.cmake")
-set(target_name "S32K144_QSAR")
 
-# set root directory ----------------------------------------------------------
+# 工程根目录全局变量（所有子模块共用）
 set(ROOT_DIR ${CMAKE_SOURCE_DIR}/../)
-
-# define folder
-set(src_folder  
-    ${ROOT_DIR}/ASW
-    ${ROOT_DIR}/BSW
-    ${ROOT_DIR}/Main
-    ${ROOT_DIR}/Platform/devices
-    
-)
-
-# asm startup file
-set(asm_files "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
-SET_SOURCE_FILES_PROPERTIES(${asm_files} PROPERTIES LANGUAGE ASM)
-
-# link file
-set(link_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash.ld")
-
-# .a .o .obj .so .lib files folder , can not recursive find
-set(lib_folder "")
-
-# User defined in pre-compile
-add_definitions(-D CPU_S32K144HFT0VLLT)
-add_definitions(-D USING_OS_FREERTOS)
-add_definitions(-D S32K)
-add_definitions(-D DEV_ERROR_DETECT)
-add_definitions(-D AUTOSAR_OS_NOT_USED)
-
-# system config ,do not change or change it carefully--------------------------
-# set minimum cmake version
-cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
+message(STATUS "Project Root Dir: ${ROOT_DIR}")
 message(STATUS "Target name is set to ${target_name}")
 message(STATUS "Generator is set to ${CMAKE_GENERATOR}")
 
-# project name and language
-project(${target_name}_prj LANGUAGES C CXX ASM)
+# 全局预编译宏（所有模块统一生效）
+add_definitions(
+    -D CPU_S32K144HFT0VLLT
+    -D USING_OS_FREERTOS
+    -D S32K
+    -D DEV_ERROR_DETECT
+    -D AUTOSAR_OS_NOT_USED
+)
 
-# require C++11
+# 汇编启动文件、链接脚本全局路径
+set(asm_startup_file "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
+SET_SOURCE_FILES_PROPERTIES(${asm_startup_file} PROPERTIES LANGUAGE ASM)
+set(link_script_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash.ld")
+
+# 第三方库目录（全局）
+set(lib_folder "")
+
+# ===================== 2. 工程语言标准配置 =====================
+project(${target_name}_prj LANGUAGES C CXX ASM)
+# C++11
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
+# C99
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
-message(STATUS "src subfolder name:")
-# funciton declation for recursively find file
+# ===================== 3. 递归遍历通用宏（全局定义，子模块复用） =====================
 MACRO(SUBDIRLIST result curdir)
   SET(dirlist "")
-  SET(spec_dir_index "")
-  SET(ignore_dir_index "")
   LIST(APPEND dirlist ${curdir})
   FILE(GLOB_RECURSE children LIST_DIRECTORIES true ${curdir}/*)
   FOREACH(child ${children})
     IF(IS_DIRECTORY ${child})
-      # use specific folder name to judge
-      # STRING(REGEX REPLACE ".*/" "" sub_folder ${child})
-      SET(spec_dir_index -1)
-      SET(ignore_dir_index -1)
-      # only have file ,then add folder to list 
       FILE(GLOB tp_files ${child}/*.*)
       IF(tp_files)
         LIST(APPEND dirlist ${child})
-      ELSE()
-        # message("******** 3 This folder has no files, do not add to list!*** ${child}")
       ENDIF()
-        # message("child_folder = ${child}")
-        # message("sub_folder = ${sub_folder}")
     ENDIF()
   ENDFOREACH()
   SET(${result} ${dirlist})
 ENDMACRO()
 
-# debug code ------------------------------------------------------------------
-# set(temp_ignore_flg "")
-# list(FIND src_ignore "test" temp_ignore_flg)
-# message("temp_ignore_flg = ${temp_ignore_flg}")
-# set(src_spec_len "")
-# list(LENGTH src_spec src_spec_len)
-# message("src_spec_len = ${src_spec_len}")
-# if(src_spec)
-#   message("src_spec ok")
-# else()
-#   message("src_spec not ok")
-# endif()
-# if(src_ignore)
-#   message("src_ignore ok")
-# else()
-#   message("src_ignore not ok")
-# endif()
-# ----------------------------------------------------------------------------- 
+# ===================== 4. 分层引入所有子模块 =====================
+add_subdirectory(${ROOT_DIR}/Platform Platform_out)
+add_subdirectory(${ROOT_DIR}/BSW BSW_out)
+add_subdirectory(${ROOT_DIR}/ASW ASW_out)
+add_subdirectory(${ROOT_DIR}/Main Main_out)
 
-# project file and folder
-set(SUBDIRS "")
-foreach(sub_src_folder ${src_folder})
-  SUBDIRLIST(TEMP_SUBDIRS ${sub_src_folder})
-  list(APPEND SUBDIRS ${SUBDIRS} ${TEMP_SUBDIRS})
-  # include_directories(${sub_dir})
-  # aux_source_directory(${sub_dir} temp_src_list)
-  # message(${temp_src_list})
-endforeach()
-# remove dupulicate file and print src file
-list(REMOVE_DUPLICATES SUBDIRS)
-# add src folder and include folder
-set(src_list "")
-# set(file_no "")
-message("\n#### source file list: ####")
-foreach(sub_dir ${SUBDIRS})
-  set(temp_src_list "")
-  include_directories(${sub_dir})
-  aux_source_directory(${sub_dir} temp_src_list)
-  # list(APPEND src_list ${src_list} ${temp_src_list})
-  foreach(tp_file ${temp_src_list})
-    # list(APPEND src_list ${src_list} ${tp_file})
-    # message(${tp_file})
-    set(src_list ${src_list} ${tp_file})
-  endforeach()
-endforeach()
+# ========== 新增：全局导入BSW全部头文件路径 ==========
+include_directories(${BSW_HEADER_DIRS})
 
-# combine asm files
-if(asm_files)
-  message(STATUS "Project contain asm files: ")
-  set(src_list ${src_list} ${asm_files})
-  foreach(tp_file ${asm_files})
-    # message(${tp_file})
-  endforeach()
-endif()
-# combine append src files
-if(src_files)
-  message(STATUS "Project contain append src files: ")
-  set(src_list ${src_list} ${src_files})
-  foreach(tp_file ${src_files})
-    # message(${tp_file})
-  endforeach()
-endif()
-# get source file number
-list(LENGTH src_list files_no)
-message(STATUS "source files no. = ${files_no}")
+# ===================== 5. 汇总所有子模块静态库 =====================
+set(all_module_libs
+    Platform_lib
+    ${BSW_ALL_LIBS}
+    ASW_lib
+    Main_lib
+)
 
-# set out file
+# ===================== 6. 生成最终可执行elf目标 =====================
 set(EXECUTABLE ${target_name}.elf)
-add_executable(${EXECUTABLE} ${src_list})
-# target_compile_definitions(${EXECUTABLE} PRIVATE
-#                             ${C_OPTIONS})
-# target_compile_options(${EXECUTABLE} PRIVATE
-#                         ${C_OPTIONS})
-target_link_options(${EXECUTABLE} PRIVATE
-                    -T ${link_file})
-# debug -----------------------------------------------------------------------
-# message(STATUS "C_OPTIONS:  ${C_OPTIONS}")
-# message(STATUS "LD_OPTIONS:  ${LD_OPTIONS}")
-# message(STATUS "${CMAKE_C_LINK_EXECUTABLE}")
-# -----------------------------------------------------------------------------
+add_executable(${EXECUTABLE} ${asm_startup_file})
+# 链接脚本配置
+target_link_options(${EXECUTABLE} PRIVATE -T ${link_script_file})
+# 链接所有子模块静态库
+target_link_libraries(${EXECUTABLE} ${all_module_libs})
 
-# get lib files
+# ===================== 7. 外部库链接（保持原有逻辑） =====================
 if (lib_folder)
   message("\n#### Extern Lib Files ####")
   foreach(lib_dir ${lib_folder})
-    # add lib folder path 
     link_directories(${lib_dir})
-    # add lib files to 
     file(GLOB lib_a_files "${lib_dir}/*.a")
     file(GLOB lib_o_files "${lib_dir}/*.o")
     file(GLOB lib_obj_files "${lib_dir}/*.obj")
     file(GLOB lib_so_files "${lib_dir}/*.so")
     file(GLOB lib_lib_files "${lib_dir}/*.lib")
-    list(APPEND lib_files ${lib_a_files} 
-                          ${lib_obj_files}
-                          ${lib_o_files}
-                          ${lib_so_files}
-                          ${lib_lib_files})
-    # message(STATUS "Lib folder: ${lib_dir}")
+    list(APPEND lib_files ${lib_a_files} ${lib_obj_files} ${lib_o_files} ${lib_so_files} ${lib_lib_files})
   endforeach()
-  # report files
-  # foreach(tp_file ${lib_files})
-    # message(${tp_file})
-  # endforeach()
   list(LENGTH lib_files lib_files_no)
   message(STATUS "lib files no. = ${lib_files_no}")
-  # link lib to excute
-  target_link_libraries(${EXECUTABLE}
-                        ${lib_files})
-else()
-  # target_link_libraries(${target_name}_lib ${target_name})
+  target_link_libraries(${EXECUTABLE} ${lib_files})
 endif()
 
-# Post build ------------------------------------------------------------------
-# Print executable size
+# ===================== 8. Post-build 后处理：size、hex、s19 =====================
 add_custom_command(TARGET ${EXECUTABLE}
         POST_BUILD
         COMMAND ${CMAKE_GSIZE_TOOL} ${EXECUTABLE}
         COMMAND echo [Work done! Generated ${target_name}.elf])
-# Create hex s19 file
+
 add_custom_command(TARGET ${EXECUTABLE}
         POST_BUILD
         COMMAND ${CMAKE_GSREC_TOOL} -O srec ${EXECUTABLE} ${target_name}.s19
         COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${EXECUTABLE} ${target_name}.hex
         COMMAND echo [Work done! Generated ${target_name}.hex ${target_name}.s19])
-
-# end of file -----------------------------------------------------------------

@@ -11,6 +11,9 @@
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR ARM)
 
+# ignoring #pragma GCC section [-Wunknown-pragmas]
+add_compile_options(-Wno-unknown-pragmas)
+
 set(TOOLCHAIN_PREFIX arm-none-eabi-)
 # arm-none-eabi-gcc should be added to system path
 # if(MINGW OR CYGWIN OR WIN32)
