@@ -23,7 +23,6 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
          └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
          └──CMakeLists.txt 
      └──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
- ├──build_by_makefile/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
      └──CMakeLists.txt
@@ -34,6 +33,7 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
      └──inc/ 
      └──src/ 
          └──main.c #Global entrance for system initialization 
+ ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
  ├──Platform/ #Provided from S32DS 
      └──devices/ 
      └──Linker_Files/ 
@@ -46,7 +46,7 @@ Two compilation manners are provided in this project: the primary **CMake & Ninj
 
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 
-The  **Makefile build**  workflow in the `build_by_makefile/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
+The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 
 ## Debugging Environment
 
