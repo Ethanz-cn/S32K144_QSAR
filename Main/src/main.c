@@ -30,6 +30,8 @@ extern "C"{
 ==================================================================================================*/
 #include "main_includes.h"
 #include "Mcu.h"
+#include "Port.h"
+#include "Dio.h"
 
 
 /*==================================================================================================
@@ -102,6 +104,8 @@ static SampleAppData_T * p_stSampleAppData = (SampleAppData_T *)&stSampleAppData
 @post None
 */
 volatile uint32_t g_cnt;
+volatile uint8_t g_key[5] = {0};
+volatile uint8_t g_state = 0;
 int main(void)
 {
     Mcu_Init(&Mcu_Config);
@@ -109,12 +113,22 @@ int main(void)
     while(Mcu_GetPllStatus() != MCU_PLL_LOCKED);
     Mcu_DistributePllClock();
 
-    // Port_Init(&PortConfigSet);
+    Port_Init(&Port_Config);
 
 
     while(1)
     {
         g_cnt++;
+        g_key[0] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_1);
+        g_key[1] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_2);
+        g_key[2] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_3);
+        g_key[3] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_4);
+        g_key[4] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_5);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1,g_state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2,g_state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3,g_state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4,g_state);
+
     }
     return 0;
 }
