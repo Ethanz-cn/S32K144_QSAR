@@ -1,21 +1,15 @@
-# Platform子模块：设备头文件、启动代码、链接脚本
-# 依赖顶层全局宏：ROOT_DIR、SUBDIRLIST
+cmake_minimum_required(VERSION 3.10)
 
-# 1. 递归收集Platform下所有子目录（用于头文件+源码）
-SUBDIRLIST(PLATFORM_SUBDIRS ${CMAKE_CURRENT_SOURCE_DIR})
-list(REMOVE_DUPLICATES PLATFORM_SUBDIRS)
+file(GLOB_RECURSE PLATFORM_SRCS
+    ${CMAKE_CURRENT_SOURCE_DIR}/devices/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/devices/S32K144/startup/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Startup_Code/*.c
+)
 
-# 2. 全局添加所有头文件路径
-foreach(sub_dir ${PLATFORM_SUBDIRS})
-    include_directories(${sub_dir})
-endforeach()
+SUBDIRLIST(PLATFORM_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
+set(PLATFORM_HEADER_DIRS ${PLATFORM_DIRS} PARENT_SCOPE)
 
-# 3. 收集所有C源码
-set(platform_src "")
-foreach(sub_dir ${PLATFORM_SUBDIRS})
-    aux_source_directory(${sub_dir} temp_src)
-    list(APPEND platform_src ${temp_src})
-endforeach()
+add_library(Platform_lib STATIC ${PLATFORM_SRCS})
+target_include_directories(Platform_lib PRIVATE ${PLATFORM_DIRS})
 
-# 4. 生成静态库，库名固定 Platform_lib
-add_library(Platform_lib STATIC ${platform_src})
+# 删掉：target_link_libraries(Platform_lib PRIVATE ...)

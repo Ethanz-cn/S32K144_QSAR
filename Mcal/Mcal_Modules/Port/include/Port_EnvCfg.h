@@ -1,0 +1,115 @@
+/**
+*   @file Port_EnvCfg.h
+*   @version 1.0.5
+*
+*   @brief   AUTOSAR Port - contains the configuration data of the PORT driver
+*   @details Contains the configuration data of the PORT driver
+*
+*   @addtogroup PORT_MODULE
+*   @{
+*/
+/*==================================================================================================
+*   Project              : AUTOSAR 4.3 MCAL
+*   Platform             : ARM
+*   Peripheral           : PORT_CI
+*   Dependencies         : none
+*
+*   Autosar Version      : 4.3.1
+*   Autosar Revision     : ASR_REL_4_3_REV_0001
+*   Autosar Conf.Variant :
+*   SW Version           : 1.0.5
+*   Build Version        : S32K1XX_MCAL_1_0_5_RTM_ASR_REL_4_3_REV_0001_31-Jul-23
+*
+*   (c) Copyright 2006-2023 Freescale Semiconductor, Inc. 
+*   Copyright 2017-2023 NXP
+*
+*   NXP Confidential. This software is owned or controlled by NXP and may only be 
+*   used strictly in accordance with the applicable license terms.  By expressly 
+*   accepting such terms or by downloading, installing, activating and/or otherwise 
+*   using the software, you are agreeing that you have read, and that you agree to 
+*   comply with and are bound by, such license terms.  If you do not agree to be 
+*   bound by the applicable license terms, then you may not retain, install,
+*   activate or otherwise use the software.
+==================================================================================================*/
+/*==================================================================================================
+==================================================================================================*/
+
+#ifndef PORT_ENVCFG_H
+#define PORT_ENVCFG_H
+
+#ifdef __cplusplus
+extern "C"{
+#endif 
+
+/**
+* @page misra_violations MISRA-C:2004 violations
+*
+* @section [global]
+*          Violates MISRA 2004 Required Rule 5.1, Identifiers(internal and external) shall not rely 
+*          on the significance of more than 31 characters.The used compilers use more than 31 chars
+*          for identifiers.
+*/
+
+/*==================================================================================================
+                                         INCLUDE FILES
+ 1) system and project includes
+ 2) needed interfaces from external units
+ 3) internal and external interfaces from this unit
+==================================================================================================*/
+
+/*==================================================================================================
+                               SOURCE FILE VERSION INFORMATION
+==================================================================================================*/
+
+#define PORT_ENVCFG_VENDOR_ID                        43
+
+#define PORT_ENVCFG_AR_RELEASE_MAJOR_VERSION         4
+#define PORT_ENVCFG_AR_RELEASE_MINOR_VERSION         3
+#define PORT_ENVCFG_AR_RELEASE_REVISION_VERSION      1
+
+#define PORT_ENVCFG_SW_MAJOR_VERSION                 1
+#define PORT_ENVCFG_SW_MINOR_VERSION                 0
+#define PORT_ENVCFG_SW_PATCH_VERSION                 5
+
+/*==================================================================================================
+                                      FILE VERSION CHECKS
+==================================================================================================*/
+
+
+/*==================================================================================================
+                                           CONSTANTS
+==================================================================================================*/
+
+
+/*==================================================================================================
+                                       DEFINES AND MACROS
+==================================================================================================*/
+
+#define PORT_PERIODIC_CHECK_API        (STD_OFF)
+#define PORT_USER_MODE_SOFT_LOCKING    (STD_OFF)
+#define PORT_SERR_NOTIFY_ERROR_ENABLE  (STD_OFF)
+
+/*==================================================================================================
+*                                             ENUMS
+==================================================================================================*/
+
+
+/*==================================================================================================
+*                                STRUCTURES AND OTHER TYPEDEFS
+==================================================================================================*/
+
+
+/*==================================================================================================
+*                                GLOBAL VARIABLE DECLARATIONS
+==================================================================================================*/
+
+
+/*==================================================================================================
+*                                    FUNCTION PROTOTYPES
+==================================================================================================*/
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PORT_ENVCFG_H */

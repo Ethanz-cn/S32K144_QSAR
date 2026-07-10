@@ -3,6 +3,7 @@
 #  File Name      :  cmake/CMakeLists.txt
 #  CMake Version  :  V3.17.2
 #  Author         :  shibo jiang
+#  Adapted        :  New Architecture: App / HAL / Mcal / Platform
 # -----------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 
@@ -64,23 +65,32 @@ MACRO(SUBDIRLIST result curdir)
   SET(${result} ${dirlist})
 ENDMACRO()
 
-# ===================== 4. 分层引入所有子模块 =====================
+# ===================== 4. 分层引入新架构模块（严格自底向上） =====================
+# 顶层CMake 添加这一行，放在所有add_subdirectory最前面
+add_subdirectory(${ROOT_DIR}/Common Common_out)
+# 底层基础
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
-add_subdirectory(${ROOT_DIR}/BSW BSW_out)
-add_subdirectory(${ROOT_DIR}/ASW ASW_out)
-add_subdirectory(${ROOT_DIR}/Main Main_out)
+add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
+# 中层硬件抽象
+add_subdirectory(${ROOT_DIR}/HAL HAL_out)
+# 顶层应用
+add_subdirectory(${ROOT_DIR}/App App_out)
 
-# ========== 新增：全局导入BSW全部头文件路径 ==========
-include_directories(${BSW_HEADER_DIRS})
-
-# ===================== 5. 汇总所有子模块静态库 =====================
-set(all_module_libs
-    Platform_lib
-    ${BSW_ALL_LIBS}
-    ASW_lib
-    Main_lib
+# 全局导入所有底层头文件路径
+include_directories(
+    ${PLATFORM_HEADER_DIRS}
+    ${MCAL_HEADER_DIRS}
+    ${HAL_HEADER_DIRS}
+    ${APP_HEADER_DIRS}
 )
 
+# ===================== 5. # 从最上层应用 → 逐层往下依赖，被依赖库写在前，使用者在后 =====================
+set(all_module_libs
+    App_lib
+    HAL_lib
+    Mcal_lib
+    Platform_lib
+)
 # ===================== 6. 生成最终可执行elf目标 =====================
 set(EXECUTABLE ${target_name}.elf)
 add_executable(${EXECUTABLE} ${asm_startup_file})
