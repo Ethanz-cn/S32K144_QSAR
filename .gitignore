@@ -1,5 +1,5 @@
 build/
 
-BSW/Mcal/Mcal_Modules/*
-!BSW/Mcal/Mcal_Modules/.gitkeep
-!BSW/Mcal/Mcal_Modules/readme.txt
+Mcal/Mcal_Modules/*
+!Mcal/Mcal_Modules/.gitkeep
+!Mcal/Mcal_Modules/readme.txt
