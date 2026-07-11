@@ -3,6 +3,7 @@
 This project implements a cute software architecture (QSAR) for S32K144 automotive ECU, decoupled from the official S32DS IDE compilation workflow. Designed with reference to AUTOSAR standards, QSAR features easy maintenance, layered design and simple integration.
 
 ## Software Version List
+
 | Component           | Version                                       |
 |---------------------|-----------------------------------------------|
 | EB tresos Studio    | 24.0.1                                        |
@@ -12,32 +13,42 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 | CMake               | 4.3.4                                         |
 | Ninja               | 1.13.2                                        |
 
+## Software Architecture
+
+Arrows indicate dependencies.
+![alt text](Documents/QSAR.png)
+
 ## Project File Structure
 
+Project file structure is corresponding to the software architecture.
 ``` 
  S32K144_QSAR/ #Root 
- ├──ASW/ 
- ├──BSW/ 
-     └──Mcal/ 
-         └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
-         └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
-         └──CMakeLists.txt 
-     └──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
+ ├──App/ 
+     └──inc/ 
+     └──src/ 
+     └──CMakeLists.txt 
+ ├──Cal/ 
+ ├──Common/ #Common header files
+     └──*.h 
+     └──CMakeLists.txt  
+ ├──Csl/ 
+ ├──Mcal/ 
+     └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
+     └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
+     └──CMakeLists.txt 
+ ├──Platform/ #Platform files provided from S32DS 
+     └──devices/ 
+     └──Linker_Files/ 
+     └──Startup_Code/ 
+     └──CMakeLists.txt 
+ ├──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
      └──CMakeLists.txt
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
  ├──Documents/ #Reference for S32K144 
- ├──Main/ 
-     └──inc/ 
-     └──src/ 
-         └──main.c #Global entrance for system initialization 
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
- ├──Platform/ #Provided from S32DS 
-     └──devices/ 
-     └──Linker_Files/ 
-     └──Startup_Code/ 
  ```
 
 ## Building Environment
@@ -57,4 +68,4 @@ The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only
 
 - Reference for **CMake & Ninja** build system comes from author: https://gitee.com/qq353838430
 - Reference for  **Makefile build**  solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.1_  (no demo suppied after this version).
-- The MCAL original source code under `BSW/Mcal/Mcal_Modules/` is supplied by NXP. It is not uploaded to the repository due to copyright restrictions.
+- The MCAL original source code under `Mcal/Mcal_Modules/` is supplied by NXP. It is not uploaded to the repository due to copyright restrictions.
