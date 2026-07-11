@@ -12,6 +12,5 @@ target_include_directories(HAL_lib PRIVATE
     ${HAL_DIRS}
     ${MCAL_HEADER_DIRS}
     ${PLATFORM_HEADER_DIRS}
-    # 新增Common头文件检索路径
     ${COMMON_HEADER_DIRS}
 )

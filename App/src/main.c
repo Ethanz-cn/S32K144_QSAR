@@ -106,6 +106,12 @@ int main(void)
 
     Hal_Init();
 
+    osKernelInitialize();  /* Call init function for freertos objects (in freertos.c) */
+    MX_FREERTOS_Init();
+
+    /* Start scheduler */
+    osKernelStart();
+
     while(1)
     {
         g_cnt++;

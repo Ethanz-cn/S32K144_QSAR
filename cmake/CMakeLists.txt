@@ -71,6 +71,7 @@ add_subdirectory(${ROOT_DIR}/Common Common_out)
 # 底层基础
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
+add_subdirectory(${ROOT_DIR}/RTOS RTOS_out)
 # 中层硬件抽象
 add_subdirectory(${ROOT_DIR}/HAL HAL_out)
 # 顶层应用
@@ -83,6 +84,8 @@ include_directories(
 set(all_module_libs
     App_lib
     HAL_lib
+    -Wl,--whole-archive
+    RTOS_lib
     -Wl,--whole-archive
     Mcal_lib
     -Wl,--no-whole-archive
