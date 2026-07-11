@@ -1,4 +1,19 @@
+/**
+ *-----------------------------------------------------------------------------
+ * Project: S32K144_QSAR Project
+ * Module: Hal
+ * FileName: Hal.c
+ * Author: Ethan_z
+ * CreateDate: 2026-07-11 13:23:03
+ * Description: 
+ *-----------------------------------------------------------------------------
+ */
+
 #include "Hal.h"
+#include "Mcu.h"
+#include "Port.h"
+#include "Dio.h"
+
 
 void Hal_Init(void)
 {

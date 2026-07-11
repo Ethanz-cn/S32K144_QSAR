@@ -13,5 +13,3 @@ target_include_directories(Mcal_lib PRIVATE
     ${MCAL_ALL_INC_DIRS}
     ${PLATFORM_HEADER_DIRS}
 )
-
-# 删掉：target_link_libraries(Mcal_lib PRIVATE Platform_lib)

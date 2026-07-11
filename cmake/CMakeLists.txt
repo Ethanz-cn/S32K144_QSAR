@@ -76,19 +76,16 @@ add_subdirectory(${ROOT_DIR}/HAL HAL_out)
 # 顶层应用
 add_subdirectory(${ROOT_DIR}/App App_out)
 
-# 全局导入所有底层头文件路径
 include_directories(
-    ${PLATFORM_HEADER_DIRS}
-    ${MCAL_HEADER_DIRS}
-    ${HAL_HEADER_DIRS}
-    ${APP_HEADER_DIRS}
+    ${COMMON_HEADER_DIRS}
 )
-
 # ===================== 5. # 从最上层应用 → 逐层往下依赖，被依赖库写在前，使用者在后 =====================
 set(all_module_libs
     App_lib
     HAL_lib
+    -Wl,--whole-archive
     Mcal_lib
+    -Wl,--no-whole-archive
     Platform_lib
 )
 # ===================== 6. 生成最终可执行elf目标 =====================
