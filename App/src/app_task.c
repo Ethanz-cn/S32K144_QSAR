@@ -54,7 +54,7 @@ const osThreadAttr_t CyclicTask_1ms_attributes = {
   .cb_size = sizeof(RTOS_CyclicTaskControlBlock),
   .stack_mem = &RTOS_CyclicTaskBuffer[0],
   .stack_size = sizeof(RTOS_CyclicTaskBuffer),
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityHigh,
 };
 /* Definitions for CyclicTask_5ms */
 osThreadId_t CyclicTask_5msHandle;
@@ -66,7 +66,7 @@ const osThreadAttr_t CyclicTask_5ms_attributes = {
   .cb_size = sizeof(CyclicTask_5msControlBlock),
   .stack_mem = &CyclicTask_5msBuffer[0],
   .stack_size = sizeof(CyclicTask_5msBuffer),
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for CyclicTask_10ms */
 osThreadId_t CyclicTask_10msHandle;

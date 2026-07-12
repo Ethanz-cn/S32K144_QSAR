@@ -4,34 +4,46 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 
 ## Software Version List
 
-| Component           | Version                                       |
-|---------------------|-----------------------------------------------|
-| EB tresos Studio    | 24.0.1                                        |
-| AUTOSAR MCAL        | AUTOSAR 4.3.1 (S32K1XX_MCAL_4.3_RTM_1.0.5)    |
-| Compiler Toolchain  | GCC ARM v6.3 (S32DS ARM v2.2)                 |
-| Real-Time OS        | FreeRTOS 202604.00 LTS                        |
-| CMake               | 4.3.4                                         |
-| Ninja               | 1.13.2                                        |
+| Component          | Version                                    |
+| ------------------ | ------------------------------------------ |
+| EB tresos Studio   | 24.0.1                                     |
+| AUTOSAR MCAL       | AUTOSAR 4.3.1 (S32K1XX_MCAL_4.3_RTM_1.0.5) |
+| Compiler Toolchain | GCC ARM v6.3 (S32DS ARM v2.2)              |
+| Real-Time OS       | FreeRTOS 202604.00 LTS                     |
+| CMake              | 4.3.4                                      |
+| Ninja              | 1.13.2                                     |
 
 ## Software Architecture
 
-Arrows indicate dependencies.
+This layered software architecture runs on the S32K144 microcontroller. All modules adopt a one-way downward dependency to decouple the software logic from the underlying hardware.
+
+1. **Application** implements business logic, relying on the **Communication Service Layer**, **Hardware Abstract Layer** and **RTOS**.
+
+2. The **Communication Service Layer** calls the **Communication Abstract Layer** to handle communication-related logic.
+
+3. The **Communication Abstract Layer** and **Hardware Abstract Layer** both depend on the lowest **MCAL** driver module to access peripheral hardware.
+
+4. **RTOS** obtains the system clock from the **Hardware Abstract Layer** to implement task scheduling.
+
 ![alt text](Documents/QSAR.png)
 
 ## Project File Structure
 
 Project file structure is corresponding to the software architecture.
-``` 
+
+```
  S32K144_QSAR/ #Root 
  ├──App/ 
-     └──inc/ 
-     └──src/ 
      └──CMakeLists.txt 
  ├──Cal/ 
+     └──CMakeLists.txt 
  ├──Common/ #Common header files
      └──*.h 
      └──CMakeLists.txt  
  ├──Csl/ 
+     └──CMakeLists.txt 
+ ├──Hal/ 
+     └──CMakeLists.txt 
  ├──Mcal/ 
      └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
      └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
@@ -42,20 +54,22 @@ Project file structure is corresponding to the software architecture.
      └──Startup_Code/ 
      └──CMakeLists.txt 
  ├──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
+     └──CMakeLists.txt  
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
+     └──clean&build.bat
      └──CMakeLists.txt
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
  ├──Documents/ #Reference for S32K144 
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
- ```
+```
 
 ## Building Environment
 
 Two compilation manners are provided in this project: the primary **CMake & Ninja** build system and a legacy  **Makefile build**  solution.
 
-The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
+The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` or `clean&build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 
 The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 

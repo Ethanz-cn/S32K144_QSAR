@@ -99,7 +99,6 @@ static SampleAppData_T * p_stSampleAppData = (SampleAppData_T *)&stSampleAppData
 @pre None
 @post None
 */
-volatile uint32_t g_cnt;
 
 int main(void)
 {
@@ -114,9 +113,6 @@ int main(void)
 
     while(1)
     {
-        g_cnt++;
-        Hal_DIO();
-
 
     }
     return 0;
