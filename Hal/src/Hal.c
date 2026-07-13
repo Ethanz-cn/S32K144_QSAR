@@ -13,6 +13,7 @@
 #include "Mcu.h"
 #include "Port.h"
 #include "Dio.h"
+#include "CDD_I2c.h"
 
 
 void Hal_Init(void)
@@ -23,13 +24,14 @@ void Hal_Init(void)
     Mcu_DistributePllClock();
 
     Port_Init(&Port_Config);
+    I2c_Init(&I2c_Config);
 }
 
-volatile uint8_t g_key[5] = {0};
-volatile uint8_t g_state = 0;
 
 void Hal_DIO(void)
 {
+    volatile static uint8_t g_key[5] = {0};
+    volatile static uint8_t g_state = 0;
     g_key[0] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_1);
     g_key[1] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_2);
     g_key[2] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_3);
@@ -39,4 +41,26 @@ void Hal_DIO(void)
     Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2,g_state);
     Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3,g_state);
     Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4,g_state);
+}
+
+void Hal_LED(uint8_t channel, uint8_t state)
+{
+    switch (channel)
+    {
+    case 1:
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1,state);
+        break;
+    case 2:
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2,state);
+        break;
+    case 3:
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3,state);
+        break;
+    case 4:
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4,state);
+        break;
+    
+    default:
+        break;
+    }
 }

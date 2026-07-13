@@ -82,7 +82,7 @@
 /******************************************************************************/
 
 #define configKERNEL_INTERRUPT_PRIORITY          0U
-#define configMAX_SYSCALL_INTERRUPT_PRIORITY     0U
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY     ((0x01) << (8-4))
 #define configMAX_API_CALL_INTERRUPT_PRIORITY    0U
 
 /******************************************************************************/

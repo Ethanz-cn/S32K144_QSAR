@@ -18,5 +18,6 @@
 
 void Hal_Init(void);
 void Hal_DIO(void);
+void Hal_LED(uint8_t channel, uint8_t state);
 
 #endif
