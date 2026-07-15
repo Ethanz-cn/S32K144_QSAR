@@ -14,6 +14,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "Hal.h"
+#include "oled.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -41,6 +42,7 @@ typedef StaticTask_t osStaticThreadDef_t;
 volatile uint32_t g_1ms_cnt;
 volatile uint32_t g_5ms_cnt;
 volatile uint32_t g_10ms_cnt;
+volatile uint32_t g_oled_50ms_cnt;
 
 /* USER CODE END Variables */
 
@@ -66,7 +68,7 @@ const osThreadAttr_t CyclicTask_5ms_attributes = {
   .cb_size = sizeof(CyclicTask_5msControlBlock),
   .stack_mem = &CyclicTask_5msBuffer[0],
   .stack_size = sizeof(CyclicTask_5msBuffer),
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityAboveNormal,
 };
 /* Definitions for CyclicTask_10ms */
 osThreadId_t CyclicTask_10msHandle;
@@ -78,6 +80,18 @@ const osThreadAttr_t CyclicTask_10ms_attributes = {
   .cb_size = sizeof(CyclicTask_10msControlBlock),
   .stack_mem = &CyclicTask_10msBuffer[0],
   .stack_size = sizeof(CyclicTask_10msBuffer),
+  .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for OLEDTask_50ms */
+osThreadId_t OLEDTask_50msHandle;
+uint32_t OLEDTask_50msBuffer[ 1024 ];
+osStaticThreadDef_t OLEDTask_50msControlBlock;
+const osThreadAttr_t OLEDTask_50ms_attributes = {
+  .name = "OLEDTask_50ms",
+  .cb_mem = &OLEDTask_50msControlBlock,
+  .cb_size = sizeof(OLEDTask_50msControlBlock),
+  .stack_mem = &OLEDTask_50msBuffer[0],
+  .stack_size = sizeof(OLEDTask_50msBuffer),
   .priority = (osPriority_t) osPriorityLow,
 };
 
@@ -123,6 +137,9 @@ void MX_FREERTOS_Init(void) {
   /* creation of CyclicTask_10ms */
   CyclicTask_10msHandle = osThreadNew(RTOS_CyclicTask_10ms, NULL, &CyclicTask_10ms_attributes);
 
+  /* creation of OLEDTask_50ms */
+  OLEDTask_50msHandle = osThreadNew(RTOS_OLEDTask_50ms, NULL, &OLEDTask_50ms_attributes);
+
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -164,5 +181,21 @@ void RTOS_CyclicTask_10ms(void *argument)
     {
         g_10ms_cnt++;
         osDelay(10);
+    }
+}
+
+
+void RTOS_OLEDTask_50ms(void *argument)
+{
+    osDelay(50);
+    oled_init();
+    osDelay(50);
+    oled_show_string(0,0,(uint8_t*)"S32K144_QSAR",16,0);
+    oled_show_string(0,4,(uint8_t*)"Communicating...",16,0);
+    
+    for(;;)
+    {
+        g_oled_50ms_cnt++;
+        osDelay(50);
     }
 }

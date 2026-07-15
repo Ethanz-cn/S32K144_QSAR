@@ -36,12 +36,8 @@
                 <d:var name="I2cFlexIOUsed" type="BOOLEAN" value="false">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="I2cTimeoutDuration" type="INTEGER" value="1000">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="I2cVersionInfoApi" type="BOOLEAN" value="false">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
+                <d:var name="I2cTimeoutDuration" type="INTEGER" value="10000"/>
+                <d:var name="I2cVersionInfoApi" type="BOOLEAN" value="false"/>
                 <d:var name="I2cErrorNotification" type="FUNCTION-NAME" 
                        value="NULL_PTR">
                   <a:a name="ENABLE" value="false"/>
@@ -118,9 +114,7 @@
                         <a:a name="IMPORTER_INFO" value="@DEF"/>
                       </d:var>
                       <d:var name="I2cMasterEnabledInDozeMode" type="BOOLEAN" 
-                             value="true">
-                        <a:a name="IMPORTER_INFO" value="@DEF"/>
-                      </d:var>
+                             value="true"/>
                       <d:ref name="I2cClockRef" type="REFERENCE" 
                              value="ASPath:/Mcu/Mcu/McuModuleConfiguration/McuClockSettingConfig_0/McuClockReferencePoint_0">
                         <a:a name="ENABLE" value="true"/>
@@ -278,15 +272,9 @@
                 <d:var name="ModuleId" type="INTEGER" value="255">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="SwMajorVersion" type="INTEGER" value="1">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwMinorVersion" type="INTEGER" value="0">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwPatchVersion" type="INTEGER" value="5">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
+                <d:var name="SwMajorVersion" type="INTEGER" value="1"/>
+                <d:var name="SwMinorVersion" type="INTEGER" value="0"/>
+                <d:var name="SwPatchVersion" type="INTEGER" value="5"/>
                 <d:var name="VendorApiInfix" type="STRING" value="">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>

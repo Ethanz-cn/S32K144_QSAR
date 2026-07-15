@@ -149,7 +149,7 @@ extern "C"
 *
 * @api
 */
-#define  I2C_TIMEOUT_LOOPS 1000U
+#define  I2C_TIMEOUT_LOOPS 10000U
 
 /**
 * @brief   Switches the Development Error Detection and Notification ON or OFF.
