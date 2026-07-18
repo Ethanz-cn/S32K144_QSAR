@@ -1,10 +1,10 @@
 # -----------------------------------------------------------------------------
 #  Cmake Compiler File for Linaro gcc arm compiler
-#  File Name       :  gcc_arm_eabi_toolchain.cmake
-#  Compier Version :  6.3.1
-#  Author          :  Tomato  
-#  Instructions    :  Initial file.             2020/12/19                 V0.1
-# 
+#  Project:       :  S32K144_QSAR Project
+#  File Name      :  gcc_arm_eabi_toolchain.cmake
+#  Last editor    :  Ethan_z                   2026/07/12                 V1.0
+#  Adaptation     :  New Architecture with decoupled modules
+#  Reference      :  https://gitee.com/qq353838430/freertos_s32k144evb_cmake
 # -----------------------------------------------------------------------------
 
 # user config -----------------------------------------------------------------

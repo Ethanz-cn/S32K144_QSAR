@@ -1,10 +1,10 @@
 # -----------------------------------------------------------------------------
 #  Cmake preload file, for generator setting
-#  File Name       :  PreLoad.cmake
-#  Generator       :  Ninja
-#  Author          :  shibo jiang  
-#  Instructions    :  Initial file.             2020/12/19                 V0.1
-# 
+#  Project:       :  S32K144_QSAR Project
+#  File Name      :  PreLoad.cmake
+#  Last editor    :  Ethan_z                   2026/07/12                 V1.0
+#  Adaptation     :  New Architecture with decoupled modules
+#  Reference      :  https://gitee.com/qq353838430/freertos_s32k144evb_cmake
 # -----------------------------------------------------------------------------
 
 # use Ninja as generator MinGW Makefiles

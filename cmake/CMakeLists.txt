@@ -1,14 +1,12 @@
 # -----------------------------------------------------------------------------
 #  Cmake File for cross paltform build
-#  File Name      :  CMakeLists.txt
-#  CMake Version  :  V3.17.2
-#  Author         :  shibo jiang  
-#  Instructions   :  Initial file.             2020/12/19                 V0.1
-# -----------------------------------------------------------------------------
 #  Project:       :  S32K144_QSAR Project
-#  Adaptation     :  New Architecture with decoupled modules
+#  File Name      :  CMakeLists.txt
 #  Last editor    :  Ethan_z                   2026/07/12                 V1.0
+#  Adaptation     :  New Architecture with decoupled modules
+#  Reference      :  https://gitee.com/qq353838430/freertos_s32k144evb_cmake
 # -----------------------------------------------------------------------------
+
 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 
 # ===================== user config =====================
