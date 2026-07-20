@@ -755,6 +755,10 @@ extern "C" {
 #define PortConfigSet_PortContainer_0_MCU_I2C1_SDA  12
 /** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
 #define PortConfigSet_PortContainer_0_MCU_I2C1_SCL  13
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_ADC0_CH2  14
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_ADC0_CH3  15
 
 
 /**
@@ -775,12 +779,12 @@ extern "C" {
 /**
 * @brief The maximum number of configured pins
 */
-#define PORT_MAX_CONFIGURED_PADS_U16                        ((uint16)14)
+#define PORT_MAX_CONFIGURED_PADS_U16                        ((uint16)16)
 
 /**
  * @brief Number of UnUsed pin array
 */
-#define PORT_MAX_UNUSED_PADS_U16   (75U)
+#define PORT_MAX_UNUSED_PADS_U16   (73U)
 
 /**
 * @brief Port driver Post-build configuration switch

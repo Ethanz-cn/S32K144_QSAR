@@ -14,7 +14,9 @@
 #include "Port.h"
 #include "Dio.h"
 #include "CDD_I2c.h"
+#include "Adc.h"
 
+Adc_ValueGroupType adc_buf[2]; 
 
 void Hal_Init(void)
 {
@@ -25,6 +27,9 @@ void Hal_Init(void)
 
     Port_Init(&Port_Config);
     I2c_Init(&I2c_Config);
+
+    Adc_Init(&Adc_Config);
+    Adc_SetupResultBuffer(0, adc_buf);
 }
 
 
@@ -62,5 +67,17 @@ void Hal_LED(uint8_t channel, uint8_t state)
     
     default:
         break;
+    }
+}
+
+void Hal_ADC_SW(void)
+{
+    Adc_StartGroupConversion(0);
+
+    while(Adc_GetGroupStatus(0) != ADC_IDLE);
+
+    if(E_OK == Adc_ReadGroup(0, adc_buf))
+    {
+
     }
 }

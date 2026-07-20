@@ -8,6 +8,8 @@ file(GLOB_RECURSE MCAL_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Port/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Dio/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/I2c/src/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Adc/src/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Det/src/*.c
 )
 
 SUBDIRLIST(MCAL_ALL_INC_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
