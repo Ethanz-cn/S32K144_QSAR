@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 
 # use Ninja as generator MinGW Makefiles
+set(CMAKE_MAKE_PROGRAM "C:/Users/78653/Desktop/embedded_software/tools/ninja-win/ninja.exe" CACHE INTERNAL "Path to ninja")
 set(CMAKE_GENERATOR "Ninja" CACHE INTERNAL "" FORCE)
 # do not check asm compiler
 set(CMAKE_ASM_COMPILER_ID_RUN TRUE CACHE INTERNAL "" FORCE)
