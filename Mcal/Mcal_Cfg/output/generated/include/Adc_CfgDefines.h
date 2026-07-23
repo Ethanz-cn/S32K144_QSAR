@@ -163,7 +163,7 @@ extern "C"{
 /** 
 * @brief           Group notification mechanism is/isn't ((STD_ON)/(STD_OFF)) available at runtime.
 */
-#define ADC_GRP_NOTIF_CAPABILITY            (STD_ON)
+#define ADC_GRP_NOTIF_CAPABILITY            (STD_OFF)
 
 /** 
 * @brief           Type of prioritization mechanism ADC_PRIORITY_HW, ADC_PRIORITY_HW_SW and ADC_PRIORITY_NONE.
@@ -251,7 +251,7 @@ extern "C"{
 /** 
 * @brief          Add/remove ((STD_ON)/(STD_OFF)) the service Adc_Calibration() from the code.
 */
-#define ADC_CALIBRATION                             (STD_OFF)
+#define ADC_CALIBRATION                             (STD_ON)
 
 /** 
 * @brief          Add/remove ((STD_ON)/(STD_OFF)) the service Adc_SetChannel() from the code.

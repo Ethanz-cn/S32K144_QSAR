@@ -20,6 +20,8 @@ Adc_ValueGroupType adc_buf[2];
 
 void Hal_Init(void)
 {
+    Adc_CalibrationStatusType AdcCalibStatus;
+
     Mcu_Init(&Mcu_Config);
     Mcu_InitClock(McuConf_McuClockSettingConfig_McuClockSettingConfig_0);
     while(Mcu_GetPllStatus() != MCU_PLL_LOCKED);
@@ -29,7 +31,8 @@ void Hal_Init(void)
     I2c_Init(&I2c_Config);
 
     Adc_Init(&Adc_Config);
-    Adc_SetupResultBuffer(0, adc_buf);
+    Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
+    Adc_SetupResultBuffer(AdcGroup_0, adc_buf);
 }
 
 
@@ -72,11 +75,11 @@ void Hal_LED(uint8_t channel, uint8_t state)
 
 void Hal_ADC_SW(void)
 {
-    Adc_StartGroupConversion(0);
+    Adc_StartGroupConversion(AdcGroup_0);
 
-    while(Adc_GetGroupStatus(0) != ADC_IDLE);
+    while(Adc_GetGroupStatus(AdcGroup_0) != ADC_IDLE);
 
-    if(E_OK == Adc_ReadGroup(0, adc_buf))
+    if(E_OK == Adc_ReadGroup(AdcGroup_0, adc_buf))
     {
 
     }
