@@ -57,18 +57,11 @@ set(CMAKE_GSIZE_TOOL                ${ARM_TOOLCHAIN_DIR}/${TOOLCHAIN_PREFIX}size
 # $<$<CONFIG:normal>:-Ospeed> generator expression only used in high version cmake
 # https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html
 
-set(C_OPTIONS "-n -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -fdata-sections -ffunction-sections --sysroot=${GCC_LIB_PATH} -Wall -Og -gdwarf-4 -fdebug-prefix-map=${ROOT_DIR}=.")
+set(C_OPTIONS "-n -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -fdata-sections -ffunction-sections --sysroot=${GCC_LIB_PATH} -Wall -O0 -gdwarf-4 -fdebug-prefix-map=${ROOT_DIR}=.")
 set(ASM_OPTIONS ${C_OPTIONS})
 set(CXX_OPTIONS ${C_OPTIONS})
 
 set(LD_OPTIONS "-n -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -specs=nano.specs --sysroot=${GCC_LIB_PATH} -lc -lm -lnosys -Wl,-Map,${target_name}.map -Xlinker --gc-sections")
-
-# judge whether debug
-if(CMAKE_DEBUG)
-    string(APPEND C_OPTIONS " -Og")
-else()
-    # string(APPEND C_OPTIONS " -MD")
-endif()
 
 set(CMAKE_C_FLAGS ${C_OPTIONS})
 set(CMAKE_CXX_FLAGS ${CXX_OPTIONS})

@@ -10,7 +10,6 @@
 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 
 # ===================== user config =====================
-option(CMAKE_DEBUG "Whether use debug type" ON)
 set(target_name "S32K144_QSAR")
 # load the cross-compiler toolchain
 include(${CMAKE_CURRENT_SOURCE_DIR}/gcc_arm_eabi_toolchain.cmake)
