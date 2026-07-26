@@ -18,6 +18,7 @@
 
 void Hal_Init(void);
 void Hal_IRQ_Enable(void);
+uint8_t NVIC_EncodePriority_With_Group0(uint8_t prio, uint8_t sub_prio);
 void Hal_DIO(void);
 void Hal_LED(uint8_t channel, uint8_t state);
 void Hal_ADC_SW(void);

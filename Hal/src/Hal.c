@@ -39,11 +39,16 @@ void Hal_Init(void)
 
 void Hal_IRQ_Enable(void)
 {
-    /**/
-    NVIC_SetPriority(ADC0_IRQn, 0x0A);
+    NVIC_SetPriorityGrouping(0);/* 0 means 7 bits for prio, 1 for sub-prio */
+    NVIC_SetPriority(ADC0_IRQn, NVIC_EncodePriority_With_Group0(4,0));
     NVIC_EnableIRQ(ADC0_IRQn);
 }
 
+uint8_t NVIC_EncodePriority_With_Group0(uint8_t prio, uint8_t sub_prio)
+{
+    uint8_t prio_encode = (prio << 1) | sub_prio;
+    return prio_encode;
+}
 
 
 void Hal_DIO(void)

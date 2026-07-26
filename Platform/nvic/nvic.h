@@ -33,6 +33,7 @@ extern "C"
 * 3) internal and external interfaces from this unit
 ==================================================================================================*/
 #include "typedefs.h"
+#include "S32K144.h"
 
 /*==================================================================================================
 *                               SOURCE FILE VERSION INFORMATION
