@@ -187,16 +187,6 @@ static CONST(Adc_ChannelLimitCheckingType, ADC_CONST) Adc_aChannelsLimitChecking
         (Adc_ValueGroupType)0,
         /**< @brief low limit value */
         (Adc_ValueGroupType)0
-    },
-    /**< @brief ADC logical Id 0  --  Channel logical Id 1 */
-    {
-        /**< @brief limit check disabled */
-        /**< @brief range for limit check */
-        (Adc_ChannelRangeSelectType)ADC_RANGE_ALWAYS,
-        /**< @brief high limit value */
-        (Adc_ValueGroupType)0,
-        /**< @brief low limit value */
-        (Adc_ValueGroupType)0
     }
 };
 #endif /* (ADC_ENABLE_LIMIT_CHECK == STD_ON) */

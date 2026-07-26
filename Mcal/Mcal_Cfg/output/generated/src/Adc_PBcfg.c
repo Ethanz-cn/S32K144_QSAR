@@ -157,7 +157,7 @@ extern "C"{
 * @brief           Number of channels configured for each group.
 */
 
-#define ADC_CFGSET_GROUP_0_CHANNELS      2
+#define ADC_CFGSET_GROUP_0_CHANNELS      1
 /*==================================================================================================
 *                          LOCAL TYPEDEFS (STRUCTURES, UNIONS, ENUMS)
 ==================================================================================================*/
@@ -188,6 +188,8 @@ extern "C"{
 * @details       ADC Notification functions defined inside the Plugin.
 *
 */
+/** @violates @ref Adc_PBcfg_C_REF_6 MISRA-C:2004 Rule 8.8: External object declared more than once.*/
+extern void Adc_Notification(void); /**< @brief for Group - 0 */
 
 
 
@@ -218,8 +220,7 @@ extern "C"{
 */
 static CONST(Adc_ChannelType, ADC_CONST) Adc_Group0_Assignment_0[ADC_CFGSET_GROUP_0_CHANNELS] =
 {
-    0U,
-    1U
+    0U
 };
 
 
@@ -227,10 +228,9 @@ static CONST(Adc_ChannelType, ADC_CONST) Adc_Group0_Assignment_0[ADC_CFGSET_GROU
 * @brief          Group Channel Delays on ADC Hardware unit 0.
 *
 */
-static CONST(uint16, ADC_CONST) Adc_Group0_Delays_0_[ADC_CFGSET_GROUP_0_CHANNELS] =
+static CONST(uint16, ADC_CONST) Adc_Group0_Delays_0_[1] =
 {
-    0U,
-    0U
+    16000U
 };
 /**
 * @brief          Group Channel Delays on ADC Hardware unit 1.
@@ -294,7 +294,8 @@ static CONST(Adc_Adc12bsarv2_HwUnitConfigurationType, ADC_CONST) Adc_HwUnitCfg[]
         /** ===== Adc bit resolution ===== */
         ADC_BITS_RESOLUTION_12_U8,
         /** ===== PDB Clock Settings ===== */
-        0U
+        ((6UL << 12U) | 
+        (3UL << 2U)) |         0x0UL
 #if (defined(ADC_UNIT_0_PDB_ERR_ISR_USED) || defined(ADC_UNIT_1_PDB_ERR_ISR_USED))
         ,
         /**< @brief Pdb error notification function */
@@ -314,11 +315,6 @@ static CONST(Adc_Adc12bsarv2_ChannelConfigurationType, ADC_CONST) Adc_ChannelsCf
     {
         /**< @brief Adc physical channel */
         (Adc_ChannelType)(ADC_ID_CHANNEL_U8(2))
-    },
-    /**< @brief Hardware Unit ADC0  --  AN_3 */
-    {
-        /**< @brief Adc physical channel */
-        (Adc_ChannelType)(ADC_ID_CHANNEL_U8(3))
     }
 };
 
@@ -397,9 +393,9 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief Hardware unit configured */
         (Adc_HwUnitType)0,
         /**< @brief Access mode */
-        ADC_ACCESS_MODE_SINGLE,
+        ADC_ACCESS_MODE_STREAMING,
         /**< @brief Conversion mode */
-        ADC_CONV_MODE_ONESHOT,
+        ADC_CONV_MODE_CONTINUOUS,
         /**< @brief Conversion type */
         ADC_CONV_TYPE_NORMAL,
 #if (ADC_PRIORITY_IMPLEMENTATION != ADC_PRIORITY_NONE)
@@ -418,8 +414,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
 #endif /* (STD_ON==ADC_HW_TRIGGER_API) */
 #if (STD_ON==ADC_GRP_NOTIF_CAPABILITY)
         /**< @brief Notification function */
-
-        NULL_PTR,
+        &Adc_Notification,
 #endif /* (STD_ON==ADC_GRP_NOTIF_CAPABILITY) */
 #if (ADC_ENABLE_INITIAL_NOTIFICATION == STD_ON)
         /**< @brief Extra notification function */
@@ -429,7 +424,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief ADC Group Result Buffers RAM array */
         Adc_aResultsBufferPtr,
         /**< @brief Group Streaming Buffer Mode */
-        ADC_STREAM_BUFFER_LINEAR,
+        ADC_STREAM_BUFFER_CIRCULAR,
         /**< @brief Number of streaming samples */
         ((Adc_StreamNumSampleType)(1)),
         /**< @brief Channels assigned to the group*/
@@ -440,9 +435,9 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         (Adc_ChannelIndexType)ADC_CFGSET_GROUP_0_CHANNELS,
 #if (STD_OFF == ADC_SET_ADC_CONV_TIME_ONCE)
          /* Group Normal Conversion Timings */
-        2UL,
-        (uint32)(ADC12BSARV2_SC3_AVGE_DIS_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32),
-        ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
+        (uint32)1UL,
+        (uint32)(ADC12BSARV2_SC3_AVGE_EN_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32 ),
+        (uint32)ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
          /* Group Alternate Conversion Timings */
         #if (ADC_DUAL_CLOCK_MODE == STD_ON)
         2UL,
@@ -451,7 +446,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         #endif /* (ADC_DUAL_CLOCK_MODE == STD_ON) */
 #endif /* (STD_OFF == ADC_SET_ADC_CONV_TIME_ONCE) */
         /**< @brief Enables or Disables the ADC Back to Back configuration for Group channels */  
-        (uint8)STD_OFF,
+        (uint8)STD_ON,
         /**< @brief Enables or Disables the ADC pre-trigger delay configuration for each Group Channel */
         (uint8)STD_ON,
         /**< @brief Enables or Disables the ADC and DMA interrupts */

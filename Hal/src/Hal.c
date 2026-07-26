@@ -35,11 +35,15 @@ void Hal_Init(void)
     Adc_Init(&Adc_Config);
     Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
     Adc_SetupResultBuffer(AdcGroup_0, adc_buf);
+    Adc_StartGroupConversion(AdcGroup_0);
 }
 
 void Hal_IRQ_Enable(void)
 {
     NVIC_SetPriorityGrouping(0);/* 0 means 7 bits for prio, 1 for sub-prio */
+    NVIC_SetPriority(PDB0_IRQn, NVIC_EncodePriority_With_Group0(4,0));
+    NVIC_EnableIRQ(PDB0_IRQn);
+
     NVIC_SetPriority(ADC0_IRQn, NVIC_EncodePriority_With_Group0(4,0));
     NVIC_EnableIRQ(ADC0_IRQn);
 }
@@ -90,10 +94,21 @@ void Hal_LED(uint8_t channel, uint8_t state)
 
 void Hal_ADC_SW(void)
 {
-    Adc_StartGroupConversion(AdcGroup_0);
-
-    // while(Adc_GetGroupStatus(AdcGroup_0) != ADC_IDLE);
-
+    // Adc_StartGroupConversion(AdcGroup_0);
     Adc_ReadGroup(AdcGroup_0, adc_buf);
+    // while(Adc_GetGroupStatus(AdcGroup_0) != ADC_IDLE)
+    // {
 
+    // }
+
+}
+
+void ADC0_IRQHandler(void)
+{
+    Adc_Adc12bsarv2_EndGroupConvUnit0();
+}
+
+void Adc_Notification(void)
+{
+    Adc_ReadGroup(AdcGroup_0, adc_buf);
 }

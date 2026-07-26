@@ -148,7 +148,7 @@ extern "C"{
 /** 
 * @brief           Adds/removes ((STD_ON)/(STD_OFF)) the services Adc_EnableHardwareTrigger() and Adc_DisableHardwareTrigger() from the code.
 */
-#define ADC_HW_TRIGGER_API                  (STD_OFF)
+#define ADC_HW_TRIGGER_API                  (STD_ON)
 
 /** 
 * @brief           Set mode api enabled/disabled ((STD_ON)/(STD_OFF)).
@@ -163,7 +163,7 @@ extern "C"{
 /** 
 * @brief           Group notification mechanism is/isn't ((STD_ON)/(STD_OFF)) available at runtime.
 */
-#define ADC_GRP_NOTIF_CAPABILITY            (STD_OFF)
+#define ADC_GRP_NOTIF_CAPABILITY            (STD_ON)
 
 /** 
 * @brief           Type of prioritization mechanism ADC_PRIORITY_HW, ADC_PRIORITY_HW_SW and ADC_PRIORITY_NONE.
@@ -409,7 +409,6 @@ extern "C"{
 /* ADC099 */
 
 #define MCU_ADC0_CH2                       0
-#define MCU_ADC0_CH3                       1
 
 
 /** 
