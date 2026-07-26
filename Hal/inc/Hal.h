@@ -17,6 +17,7 @@
 
 
 void Hal_Init(void);
+void Hal_IRQ_Enable(void);
 void Hal_DIO(void);
 void Hal_LED(uint8_t channel, uint8_t state);
 void Hal_ADC_SW(void);

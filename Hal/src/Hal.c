@@ -10,6 +10,7 @@
  */
 
 #include "Hal.h"
+#include "nvic.h"
 #include "Mcu.h"
 #include "Port.h"
 #include "Dio.h"
@@ -17,15 +18,16 @@
 #include "Adc.h"
 
 Adc_ValueGroupType adc_buf[2]; 
+Adc_CalibrationStatusType AdcCalibStatus;
 
 void Hal_Init(void)
 {
-    Adc_CalibrationStatusType AdcCalibStatus;
-
     Mcu_Init(&Mcu_Config);
     Mcu_InitClock(McuConf_McuClockSettingConfig_McuClockSettingConfig_0);
     while(Mcu_GetPllStatus() != MCU_PLL_LOCKED);
     Mcu_DistributePllClock();
+
+    Hal_IRQ_Enable();
 
     Port_Init(&Port_Config);
     I2c_Init(&I2c_Config);
@@ -34,6 +36,14 @@ void Hal_Init(void)
     Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
     Adc_SetupResultBuffer(AdcGroup_0, adc_buf);
 }
+
+void Hal_IRQ_Enable(void)
+{
+    /**/
+    NVIC_SetPriority(ADC0_IRQn, 0x0A);
+    NVIC_EnableIRQ(ADC0_IRQn);
+}
+
 
 
 void Hal_DIO(void)
@@ -77,10 +87,8 @@ void Hal_ADC_SW(void)
 {
     Adc_StartGroupConversion(AdcGroup_0);
 
-    while(Adc_GetGroupStatus(AdcGroup_0) != ADC_IDLE);
+    // while(Adc_GetGroupStatus(AdcGroup_0) != ADC_IDLE);
 
-    if(E_OK == Adc_ReadGroup(AdcGroup_0, adc_buf))
-    {
+    Adc_ReadGroup(AdcGroup_0, adc_buf);
 
-    }
 }
