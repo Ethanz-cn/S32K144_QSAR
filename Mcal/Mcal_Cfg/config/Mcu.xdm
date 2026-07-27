@@ -583,13 +583,9 @@
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
                     <d:var name="McuADC0PreTrigeerSourceSelect" 
-                           type="ENUMERATION" value="PDB_PRE_TRIGGER">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                           type="ENUMERATION" value="PDB_PRE_TRIGGER"/>
                     <d:var name="McuADC0SoftwarePreTrigeerSourceSelect" 
-                           type="ENUMERATION" value="SW_PRE_TRIGGER_DISABLE">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                           type="ENUMERATION" value="SW_PRE_TRIGGER_DISABLE"/>
                     <d:var name="McuADC0TrigeerSourceSelect" type="ENUMERATION" 
                            value="PDB">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -609,7 +605,7 @@
                       </a:a>
                     </d:var>
                     <d:var name="McuSysClockUnderMcuControl" type="BOOLEAN" 
-                           value="true"/>
+                           value="false"/>
                     <d:var name="McuScgClkOutSelect" type="ENUMERATION" 
                            value="SCG_SLOW_CLK">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -874,7 +870,7 @@
                     </d:ctr>
                     <d:ctr name="McuFIRCClockConfig" type="IDENTIFIABLE">
                       <d:var name="McuFIRCUnderMcuControl" type="BOOLEAN" 
-                             value="false"/>
+                             value="true"/>
                       <d:var name="McuFIRCFrequency" type="FLOAT" value="4.8E7">
                         <a:a name="IMPORTER_INFO">
                           <a:v>@DEF</a:v>
@@ -882,10 +878,10 @@
                         </a:a>
                       </d:var>
                       <d:var name="McuFIRCDiv2Frequency" type="FLOAT" 
-                             value="2.4E7">
+                             value="6000000.0">
                         <a:a name="IMPORTER_INFO">
-                          <a:v>@DEF</a:v>
                           <a:v>@CALC</a:v>
+                          <a:v>@DEF</a:v>
                         </a:a>
                       </d:var>
                       <d:var name="McuFIRCDiv1Frequency" type="FLOAT" 
@@ -902,9 +898,7 @@
                              value="true">
                         <a:a name="IMPORTER_INFO" value="@DEF"/>
                       </d:var>
-                      <d:var name="McuFIRCDiv2" type="INTEGER" value="2">
-                        <a:a name="IMPORTER_INFO" value="@DEF"/>
-                      </d:var>
+                      <d:var name="McuFIRCDiv2" type="INTEGER" value="8"/>
                       <d:var name="McuFIRCDiv1" type="INTEGER" value="1">
                         <a:a name="IMPORTER_INFO" value="@DEF"/>
                       </d:var>
@@ -1255,8 +1249,8 @@
                         <d:var name="McuPeripheralClockFrequency" type="FLOAT" 
                                value="0.0">
                           <a:a name="IMPORTER_INFO">
-                            <a:v>@DEF</a:v>
                             <a:v>@CALC</a:v>
+                            <a:v>@DEF</a:v>
                           </a:a>
                         </d:var>
                       </d:ctr>
@@ -1629,9 +1623,7 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="McuPeripheralClockSelect" 
-                               type="ENUMERATION" value="EXT_CLK_OR_CLK_OFF">
-                          <a:a name="IMPORTER_INFO" value="@DEF"/>
-                        </d:var>
+                               type="ENUMERATION" value="FIRC"/>
                         <d:var name="McuPeripheralClockDivider" type="INTEGER" 
                                value="1">
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -1641,10 +1633,10 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="McuPeripheralClockFrequency" type="FLOAT" 
-                               value="0.0">
+                               value="6000000.0">
                           <a:a name="IMPORTER_INFO">
-                            <a:v>@DEF</a:v>
                             <a:v>@CALC</a:v>
+                            <a:v>@DEF</a:v>
                           </a:a>
                         </d:var>
                       </d:ctr>
@@ -1957,9 +1949,7 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="McuPeripheralClockSelect" 
-                               type="ENUMERATION" value="EXT_CLK_OR_CLK_OFF">
-                          <a:a name="IMPORTER_INFO" value="@DEF"/>
-                        </d:var>
+                               type="ENUMERATION" value="SOSC"/>
                         <d:var name="McuPeripheralClockDivider" type="INTEGER" 
                                value="1">
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -1969,10 +1959,10 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="McuPeripheralClockFrequency" type="FLOAT" 
-                               value="0.0">
+                               value="4000000.0">
                           <a:a name="IMPORTER_INFO">
-                            <a:v>@DEF</a:v>
                             <a:v>@CALC</a:v>
+                            <a:v>@DEF</a:v>
                           </a:a>
                         </d:var>
                       </d:ctr>

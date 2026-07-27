@@ -17,27 +17,7 @@
 *    Build Version :      S32K14x_MCAL_1_0_1_RTM_ASR_REL_4_3_REV_0001_20190620
 *
 ==================================================================================================*/
-
-#include "typedefs.h"
-#include "StdRegMacros.h"
-#include "Std_Types.h"
 #include "nvic.h"
-#include "Mcal.h"
-#ifdef S32K118
-    #include "s32k118.h"
-#endif
-#ifdef S32K142
-    #include "s32k142.h"
-#endif
-#ifdef S32K144
-    #include "s32k144.h"
-#endif
-#ifdef S32K146
-    #include "s32k146.h"
-#endif
-#ifdef S32K148
-    #include "s32k148.h"
-#endif
 
 /*==================================================================================================
 *                                        LOCAL MACROS
@@ -86,10 +66,10 @@
 *   priority bits (__NVIC_PRIO_BITS), the smallest possible priority group is set
 */
 /*================================================================================================*/
-void NVIC_SetPriorityGrouping(uint32 PriorityGroup)
+void NVIC_SetPriorityGrouping(uint32_t PriorityGroup)
 {
     /* Set the PRIGROUP[10:8] bits according to NVIC_PriorityGroup value */
-    S32_SCB->AIRCR = (uint32)0x05FA0000 | PriorityGroup;
+    S32_SCB->AIRCR = (uint32_t)0x05FA0000 | PriorityGroup;
 }
  
 /*================================================================================================*/
@@ -98,7 +78,7 @@ void NVIC_SetPriorityGrouping(uint32 PriorityGroup)
 * @details The function enables a device-specific interrupt in the NVIC interrupt controller.
 */
 /*================================================================================================*/ 
-void NVIC_EnableIRQ(uint8 IRQn)
+void NVIC_EnableIRQ(uint8_t IRQn)
  {
 #ifdef MCAL_ENABLE_USER_MODE_SUPPORT
 	Mcal_goToSupervisor();
@@ -115,7 +95,7 @@ void NVIC_EnableIRQ(uint8 IRQn)
 * @details The function disables a device-specific interrupt in the NVIC interrupt controller
 */
 /*================================================================================================*/  
-void NVIC_DisableIRQ(uint8 IRQn)
+void NVIC_DisableIRQ(uint8_t IRQn)
 {
 #ifdef MCAL_ENABLE_USER_MODE_SUPPORT
 	Mcal_goToSupervisor();
@@ -134,7 +114,7 @@ void NVIC_DisableIRQ(uint8 IRQn)
 * @details The function sets the priority of an interrupt.
 */
 /*================================================================================================*/  
-void NVIC_SetPriority(uint8 IRQn, uint8 priority)
+void NVIC_SetPriority(uint8_t IRQn, uint8_t priority)
 {
 #ifdef MCAL_ENABLE_USER_MODE_SUPPORT
 	Mcal_goToSupervisor();
@@ -145,6 +125,4 @@ void NVIC_SetPriority(uint8 IRQn, uint8 priority)
 #endif
 
 }
- 
- 
- 
+

@@ -33,7 +33,8 @@ extern "C"
 * 3) internal and external interfaces from this unit
 ==================================================================================================*/
 #include "typedefs.h"
-#include "Std_Types.h"
+#include "S32K144.h"
+
 /*==================================================================================================
 *                               SOURCE FILE VERSION INFORMATION
 ==================================================================================================*/
@@ -46,10 +47,10 @@ extern "C"
 *                                       DEFINES AND MACROS
 ==================================================================================================*/
 #define NVIC_BASEADDR 0xE000E100
-#define NVIC_ISER_OFFSET(id) (uint8)((id >> 5) << 2)
-#define NVIC_ICER_OFFSET(id) (0x80 + (uint8)((id >> 5) << 2))
-#define NVIC_IPRO_OFFSET(id) (0x300 + (uint8)((id >> 2) << 2))
-#define NVIC_IPRO_MASK(id) (uint32)(0xFF << ((id % 4)*8))
+#define NVIC_ISER_OFFSET(id) (uint8_t)((id >> 5) << 2)
+#define NVIC_ICER_OFFSET(id) (0x80 + (uint8_t)((id >> 5) << 2))
+#define NVIC_IPRO_OFFSET(id) (0x300 + (uint8_t)((id >> 2) << 2))
+#define NVIC_IPRO_MASK(id) (uint32_t)(0xFF << ((id % 4)*8))
 
 /*==================================================================================================
 *                                             ENUMS
@@ -60,10 +61,10 @@ extern "C"
 *                                     FUNCTION PROTOTYPES
 ==================================================================================================*/
 
-void NVIC_SetPriorityGrouping(uint32 PriorityGroup);
-void NVIC_EnableIRQ(uint8 IRQn);
-void NVIC_DisableIRQ(uint8 IRQn);
-void NVIC_SetPriority(uint8 IRQn, uint8 priority);
+void NVIC_SetPriorityGrouping(uint32_t PriorityGroup);
+void NVIC_EnableIRQ(uint8_t IRQn);
+void NVIC_DisableIRQ(uint8_t IRQn);
+void NVIC_SetPriority(uint8_t IRQn, uint8_t priority);
 
 
 #ifdef __cplusplus
