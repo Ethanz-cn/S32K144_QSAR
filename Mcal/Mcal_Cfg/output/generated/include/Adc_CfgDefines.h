@@ -409,6 +409,7 @@ extern "C"{
 /* ADC099 */
 
 #define MCU_ADC0_CH2                       0
+#define MCU_ADC0_CH3                       1
 
 
 /** 

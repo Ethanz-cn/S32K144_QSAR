@@ -200,7 +200,7 @@ extern "C"{
 * @brief           Number of channels configured for each group.
 */
 
-#define ADC_CFGSET_GROUP_0_CHANNELS      1
+#define ADC_CFGSET_GROUP_0_CHANNELS      2
 /*==================================================================================================
 *                                             ENUMS
 ==================================================================================================*/

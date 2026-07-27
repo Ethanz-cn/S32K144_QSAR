@@ -157,7 +157,7 @@ extern "C"{
 * @brief           Number of channels configured for each group.
 */
 
-#define ADC_CFGSET_GROUP_0_CHANNELS      1
+#define ADC_CFGSET_GROUP_0_CHANNELS      2
 /*==================================================================================================
 *                          LOCAL TYPEDEFS (STRUCTURES, UNIONS, ENUMS)
 ==================================================================================================*/
@@ -220,7 +220,8 @@ extern void Adc_Notification(void); /**< @brief for Group - 0 */
 */
 static CONST(Adc_ChannelType, ADC_CONST) Adc_Group0_Assignment_0[ADC_CFGSET_GROUP_0_CHANNELS] =
 {
-    0U
+    0U,
+    1U
 };
 
 
@@ -315,6 +316,11 @@ static CONST(Adc_Adc12bsarv2_ChannelConfigurationType, ADC_CONST) Adc_ChannelsCf
     {
         /**< @brief Adc physical channel */
         (Adc_ChannelType)(ADC_ID_CHANNEL_U8(2))
+    },
+    /**< @brief Hardware Unit ADC0  --  AN_3 */
+    {
+        /**< @brief Adc physical channel */
+        (Adc_ChannelType)(ADC_ID_CHANNEL_U8(3))
     }
 };
 
@@ -393,9 +399,9 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief Hardware unit configured */
         (Adc_HwUnitType)0,
         /**< @brief Access mode */
-        ADC_ACCESS_MODE_STREAMING,
+        ADC_ACCESS_MODE_SINGLE,
         /**< @brief Conversion mode */
-        ADC_CONV_MODE_CONTINUOUS,
+        ADC_CONV_MODE_ONESHOT,
         /**< @brief Conversion type */
         ADC_CONV_TYPE_NORMAL,
 #if (ADC_PRIORITY_IMPLEMENTATION != ADC_PRIORITY_NONE)
@@ -424,7 +430,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief ADC Group Result Buffers RAM array */
         Adc_aResultsBufferPtr,
         /**< @brief Group Streaming Buffer Mode */
-        ADC_STREAM_BUFFER_CIRCULAR,
+        ADC_STREAM_BUFFER_LINEAR,
         /**< @brief Number of streaming samples */
         ((Adc_StreamNumSampleType)(1)),
         /**< @brief Channels assigned to the group*/

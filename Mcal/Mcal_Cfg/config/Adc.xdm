@@ -59,9 +59,7 @@
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
                     <d:var name="AdcOffsetCorrectionValue" type="INTEGER" 
-                           value="0">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                           value="0"/>
                     <d:ctr name="AdcPdbSettings" type="IDENTIFIABLE">
                       <a:a name="ENABLE" value="true"/>
                       <d:var name="AdcPdbPrescalerDividerSelect" type="INTEGER" 
@@ -174,13 +172,69 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                       </d:ctr>
+                      <d:ctr name="MCU_ADC0_CH3" type="IDENTIFIABLE">
+                        <d:var name="AdcLogicalChannelId" type="INTEGER" 
+                               value="1">
+                          <a:a name="IMPORTER_INFO">
+                            <a:v>@DEF</a:v>
+                            <a:v>@CALC</a:v>
+                          </a:a>
+                        </d:var>
+                        <d:var name="AdcChannelId" type="ENUMERATION" 
+                               value="AN_3"/>
+                        <d:var name="AdcChannelLimitCheck" type="BOOLEAN" 
+                               value="false">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelHighLimit" type="INTEGER" 
+                               value="0">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelLowLimit" type="INTEGER" 
+                               value="0">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelRangeSelect" type="ENUMERATION" 
+                               value="ADC_RANGE_ALWAYS">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelConvTime" type="INTEGER" 
+                               value="0">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelRefVoltsrcHigh" 
+                               type="ENUMERATION" value="UPPER_REF_VOLT_0">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelRefVoltsrcLow" 
+                               type="ENUMERATION" value="LOWER_REF_VOLT_0">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelResolution" type="INTEGER" 
+                               value="12">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                        <d:var name="AdcChannelSampTime" type="INTEGER" 
+                               value="8">
+                          <a:a name="ENABLE" value="false"/>
+                          <a:a name="IMPORTER_INFO" value="@DEF"/>
+                        </d:var>
+                      </d:ctr>
                     </d:lst>
                     <d:lst name="AdcGroup" type="MAP">
                       <d:ctr name="AdcGroup_0" type="IDENTIFIABLE">
                         <d:var name="AdcGroupAccessMode" type="ENUMERATION" 
-                               value="ADC_ACCESS_MODE_STREAMING"/>
+                               value="ADC_ACCESS_MODE_SINGLE"/>
                         <d:var name="AdcGroupConversionMode" type="ENUMERATION" 
-                               value="ADC_CONV_MODE_CONTINUOUS"/>
+                               value="ADC_CONV_MODE_ONESHOT"/>
                         <d:var name="AdcGroupConversionType" type="ENUMERATION" 
                                value="ADC_CONV_TYPE_NORMAL">
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -220,7 +274,7 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="AdcStreamingBufferMode" type="ENUMERATION" 
-                               value="ADC_STREAM_BUFFER_CIRCULAR"/>
+                               value="ADC_STREAM_BUFFER_LINEAR"/>
                         <d:var name="AdcEnableDoubleBuffering" type="BOOLEAN" 
                                value="false">
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -234,9 +288,7 @@
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
                         </d:var>
                         <d:var name="AdcWithoutInterrupts" type="BOOLEAN" 
-                               value="false">
-                          <a:a name="IMPORTER_INFO" value="@DEF"/>
-                        </d:var>
+                               value="false"/>
                         <d:var name="AdcGroupInBacktoBackMode" type="BOOLEAN" 
                                value="true"/>
                         <d:var name="AdcGroupUsesChannelDelays" type="BOOLEAN" 
@@ -251,6 +303,8 @@
                         <d:lst name="AdcGroupDefinition">
                           <d:ref type="REFERENCE" 
                                  value="ASPath:/Adc/Adc/AdcConfigSet/AdcHwUnit_0/MCU_ADC0_CH2"/>
+                          <d:ref type="REFERENCE" 
+                                 value="ASPath:/Adc/Adc/AdcConfigSet/AdcHwUnit_0/MCU_ADC0_CH3"/>
                         </d:lst>
                         <d:lst name="AdcChannelDelay">
                           <d:var type="INTEGER" value="16000"/>

@@ -605,7 +605,7 @@
                       </a:a>
                     </d:var>
                     <d:var name="McuSysClockUnderMcuControl" type="BOOLEAN" 
-                           value="true"/>
+                           value="false"/>
                     <d:var name="McuScgClkOutSelect" type="ENUMERATION" 
                            value="SCG_SLOW_CLK">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -870,7 +870,7 @@
                     </d:ctr>
                     <d:ctr name="McuFIRCClockConfig" type="IDENTIFIABLE">
                       <d:var name="McuFIRCUnderMcuControl" type="BOOLEAN" 
-                             value="false"/>
+                             value="true"/>
                       <d:var name="McuFIRCFrequency" type="FLOAT" value="4.8E7">
                         <a:a name="IMPORTER_INFO">
                           <a:v>@DEF</a:v>
