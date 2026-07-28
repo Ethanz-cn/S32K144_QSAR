@@ -442,35 +442,6 @@ static CONST( Mcu_SCG_RegisterConfigType, MCU_CONST) SOSC_ClockConfigPB0_0[MCU_N
 
 
 
-#if (MCU_INIT_CLOCK == STD_ON)
-/** @violates @ref Mcu_c_REF_3 MISRA 2004 Required Rule 1.4, 31 characters limit.*/
-static CONST( Mcu_SCG_RegisterConfigType, MCU_CONST) FIRC_ClockConfigPB0_0[MCU_NUMBER_OF_FIRC_REGISTERS_U32] =
-{
-    /* SCG_FIRCCFG settings. */
-    {
-        SCG_FIRCCFG_ADDR32,
-        (
-            SCG_FIRCCFG_48MHZ_U32
-        )
-    },
-    /* SCG_FIRCDIV settings. */
-    {
-        SCG_FIRCDIV_ADDR32,
-        (
-            SCG_FIRCDIV_FIRCDIV2_U32((uint32)4U) |
-            SCG_FIRCDIV_FIRCDIV1_U32((uint32)1U)
-        )
-    },
-    /* SCG_FIRCCSR settings. */
-    {
-        SCG_FIRCCSR_ADDR32,
-        (
-             SCG_FIRCCSR_FIRC_ENABLE_U32 |
-             SCG_FIRCCSR_REGULATOR_ENABLE_U32
-        )
-    }
-};
-#endif /* (MCU_INIT_CLOCK == STD_ON) */
 
 
 
@@ -524,9 +495,27 @@ static CONST( Mcu_SCG_RegisterConfigType, MCU_CONST) SPLL_ClockConfigPB0_0[MCU_N
 static CONST( Mcu_SCG_ClockConfigType, MCU_CONST) SCG_ClockConfigPB0_0 =
 {
 
-    (SCG_SYS_CLK_NOT_UNDER_MCU_CONTROL),
-    (SCG_SYS_CLK_NOT_UNDER_MCU_CONTROL),
-    (SCG_SYS_CLK_NOT_UNDER_MCU_CONTROL),
+    /* Run Clock Config(SCG_RCCR) */
+    (
+        SCG_SCS_SPLL_U32 |
+        SCG_DIVCORE_U32((uint32)1U) |
+        SCG_DIVBUS_U32((uint32)1U) |
+        SCG_DIVSLOW_U32((uint32)3U)
+    ),
+    /* VLPR Clock Config(SCG_VCCR) */
+    (
+        SCG_SCS_SIRC_U32 |
+        SCG_DIVCORE_U32((uint32)7U) |
+        SCG_DIVBUS_U32((uint32)0U) |
+        SCG_DIVSLOW_U32((uint32)3U)
+    ),
+    /* High Speed Run Clock Config(SCG_HCCR) */
+    (
+        SCG_SCS_FIRC_U32 |
+        SCG_DIVCORE_U32((uint32)0U) |
+        SCG_DIVBUS_U32((uint32)0U) |
+        SCG_DIVSLOW_U32((uint32)1U)
+    ),
 
 
     /* SCG ClockOut Config */
@@ -540,7 +529,8 @@ static CONST( Mcu_SCG_ClockConfigType, MCU_CONST) SCG_ClockConfigPB0_0 =
     (NULL_PTR),
 
     /* FIRC Config */
-    &FIRC_ClockConfigPB0_0,
+
+    (NULL_PTR),
 
     /* SPLL Config */
     &SPLL_ClockConfigPB0_0
@@ -763,7 +753,7 @@ static CONST( Mcu_PCC_RegisterConfigType, MCU_CONST) PCC_aRegistersConfigPB0_0[M
         PCC_ADC0_ADDR32,
         (
             PCC_CLOCK_ENABLED_U32
-             | PCC_PCS_FIRC_U32
+             | PCC_PCS_SOSC_U32
             
         )
     }
@@ -963,7 +953,7 @@ static CONST( Mcu_ClockConfigType, MCU_CONST) Mcu_ClockConfigPB0[1] =
 #endif
         (MCU_IPW_SOSC_UNDER_MCU_CONTROL |
          MCU_IPW_SIRC_NOT_UNDER_MCU_CONTROL |
-         MCU_IPW_FIRC_UNDER_MCU_CONTROL |
+         MCU_IPW_FIRC_NOT_UNDER_MCU_CONTROL |
          MCU_IPW_SPLL_UNDER_MCU_CONTROL)
 
     } /* end of Mcu_ClockConfig[0] */

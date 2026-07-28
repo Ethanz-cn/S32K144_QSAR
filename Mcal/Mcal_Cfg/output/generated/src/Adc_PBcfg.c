@@ -441,9 +441,9 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         (Adc_ChannelIndexType)ADC_CFGSET_GROUP_0_CHANNELS,
 #if (STD_OFF == ADC_SET_ADC_CONV_TIME_ONCE)
          /* Group Normal Conversion Timings */
-        (uint32)1UL,
-        (uint32)(ADC12BSARV2_SC3_AVGE_EN_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32 ),
-        (uint32)ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
+        2UL,
+        (uint32)(ADC12BSARV2_SC3_AVGE_DIS_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32),
+        ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
          /* Group Alternate Conversion Timings */
         #if (ADC_DUAL_CLOCK_MODE == STD_ON)
         2UL,

@@ -15,10 +15,20 @@
 /*platform include*/
 #include "typedefs.h"
 
+typedef enum
+{
+    LED_1_B = 1,
+    LED_2_G = 2,
+    LED_3_R = 3,
+    LED_4_Y = 4
+
+} Led_ChannelType;
 
 void Hal_Init(void);
 void Hal_Key(void);
-void Hal_Led(uint8_t channel, uint8_t state);
-void Hal_Adc_SW(void);
+void Hal_Led(Led_ChannelType channel, uint8_t state);
+void Hal_Voltage_Read(void);
+void Hal_test(void);
+// void Hal_Adc_SW(void);
 
 #endif

@@ -311,7 +311,7 @@
                         </d:lst>
                         <d:ctr name="AdcGroupNormalConversionTimings" 
                                type="IDENTIFIABLE">
-                          <a:a name="ENABLE" value="true"/>
+                          <a:a name="ENABLE" value="false"/>
                           <d:var name="AdcGroupHardwareAverageEnable" 
                                  type="BOOLEAN" value="true"/>
                           <d:var name="AdcGroupHardwareAverageSelect" 

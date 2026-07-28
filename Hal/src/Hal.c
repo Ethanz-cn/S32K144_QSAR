@@ -17,9 +17,11 @@
 #include "CDD_I2c.h"
 #include "Adc.h"
 
-Adc_ValueGroupType adc_buf[2]; 
 Adc_CalibrationStatusType AdcCalibStatus;
-uint8_t AdcConvBusy = FALSE;
+Adc_ValueGroupType adc_buf[2];
+uint16_t adc_voltage_mv[2];
+uint8_t g_key[5];
+// uint8_t AdcConvBusy = FALSE;
 
 void Hal_Init(void)
 {
@@ -28,6 +30,7 @@ void Hal_Init(void)
     Mcu_InitClock(McuConf_McuClockSettingConfig_McuClockSettingConfig_0);
     while(Mcu_GetPllStatus() != MCU_PLL_LOCKED);
     Mcu_DistributePllClock();
+    Mcu_SetMode(McuModeSettingConf_0);
 
     /*IRQ*/
     Hal_IRQ_Enable();
@@ -45,7 +48,6 @@ void Hal_Init(void)
 
 void Hal_Key(void)
 {
-    static uint8_t g_key[5] = {0};
     g_key[0] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_1);
     g_key[1] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_2);
     g_key[2] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_3);
@@ -53,7 +55,7 @@ void Hal_Key(void)
     g_key[4] = Dio_ReadChannel(DioConf_DioChannel_MCU_KEY_5);
 }
 
-void Hal_Led(uint8_t channel, uint8_t state)
+void Hal_Led(Led_ChannelType channel, uint8_t state)
 {
     switch (channel)
     {
@@ -75,13 +77,30 @@ void Hal_Led(uint8_t channel, uint8_t state)
     }
 }
 
-void Hal_Adc_SW(void)
+void Hal_Voltage_Read(void)
 {
-    if(AdcConvBusy == FALSE)
-    {
-        Adc_StartGroupConversion(AdcGroup_0);
-        AdcConvBusy = TRUE;
-    }
-
+    adc_voltage_mv[0] = (3.3f) * 1000 / 4096 * adc_buf[0];
+    adc_voltage_mv[1] = (3.3f) * 1000 / 4096 * adc_buf[1];
 }
+
+void Hal_test(void)
+{
+    static uint8 Led_state[4];
+    Hal_Key();
+    Hal_Led(LED_1_B, Led_state[0]);
+    Hal_Led(LED_2_G, Led_state[1]);
+    Hal_Led(LED_3_R, Led_state[2]);
+    Hal_Led(LED_4_Y, Led_state[3]);
+    Hal_Voltage_Read();
+}
+
+// void Hal_Adc_SW(void)
+// {
+//     if(AdcConvBusy == FALSE)
+//     {
+//         Adc_StartGroupConversion(AdcGroup_0);
+//         AdcConvBusy = TRUE;
+//     }
+
+// }
 

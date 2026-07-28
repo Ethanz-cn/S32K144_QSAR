@@ -14,7 +14,7 @@
 #include "Adc.h"
 
 extern Adc_ValueGroupType adc_buf[2]; 
-extern uint8_t AdcConvBusy;
+// extern uint8_t AdcConvBusy;
 
 void Hal_IRQ_Enable(void)
 {
@@ -38,5 +38,5 @@ void ADC0_IRQHandler(void)
 void Adc_Notification(void)
 {
     Adc_ReadGroup(AdcGroup_0, adc_buf);
-    AdcConvBusy = FALSE;
+    // AdcConvBusy = FALSE;
 }
