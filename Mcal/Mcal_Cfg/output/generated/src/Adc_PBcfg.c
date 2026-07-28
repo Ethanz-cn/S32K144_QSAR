@@ -231,7 +231,7 @@ static CONST(Adc_ChannelType, ADC_CONST) Adc_Group0_Assignment_0[ADC_CFGSET_GROU
 */
 static CONST(uint16, ADC_CONST) Adc_Group0_Delays_0_[1] =
 {
-    16000U
+    4000U
 };
 /**
 * @brief          Group Channel Delays on ADC Hardware unit 1.
@@ -401,7 +401,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief Access mode */
         ADC_ACCESS_MODE_SINGLE,
         /**< @brief Conversion mode */
-        ADC_CONV_MODE_ONESHOT,
+        ADC_CONV_MODE_CONTINUOUS,
         /**< @brief Conversion type */
         ADC_CONV_TYPE_NORMAL,
 #if (ADC_PRIORITY_IMPLEMENTATION != ADC_PRIORITY_NONE)

@@ -32,14 +32,15 @@ void Hal_Init(void)
     /*IRQ*/
     Hal_IRQ_Enable();
 
+    /*Peripherals init*/
     Port_Init(&Port_Config);
     I2c_Init(&I2c_Config);
 
-    /*Adc Init*/
     Adc_Init(&Adc_Config);
     Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
     Adc_SetupResultBuffer(AdcGroup_0, adc_buf);
     Adc_EnableGroupNotification(AdcGroup_0);
+    Adc_StartGroupConversion(AdcGroup_0);
 }
 
 void Hal_Key(void)
