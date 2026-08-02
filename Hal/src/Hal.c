@@ -16,6 +16,7 @@
 #include "Dio.h"
 #include "CDD_I2c.h"
 #include "Adc.h"
+#include "Pwm.h"
 
 Adc_CalibrationStatusType AdcCalibStatus;
 Adc_ValueGroupType adc_buf[2];
@@ -44,6 +45,8 @@ void Hal_Init(void)
     Adc_SetupResultBuffer(AdcGroup_0, adc_buf);
     Adc_EnableGroupNotification(AdcGroup_0);
     Adc_StartGroupConversion(AdcGroup_0);
+
+    Pwm_Init(&Pwm_Config);
 }
 
 void Hal_Key(void)
@@ -81,6 +84,14 @@ void Hal_Voltage_Read(void)
 {
     adc_voltage_mv[0] = (3.3f) * 1000 / 4096 * adc_buf[0];
     adc_voltage_mv[1] = (3.3f) * 1000 / 4096 * adc_buf[1];
+
+}
+void Hal_Pwm(void)
+{
+    Pwm_SetDutyCycle(PwmChannel_0,0x1000);
+    Pwm_SetDutyCycle(PwmChannel_1,0x1000);
+    Pwm_SetDutyCycle(PwmChannel_2,0x1000);
+    Pwm_SetDutyCycle(PwmChannel_3,0x1000);
 }
 
 void Hal_test(void)
@@ -92,6 +103,7 @@ void Hal_test(void)
     Hal_Led(LED_3_R, Led_state[2]);
     Hal_Led(LED_4_Y, Led_state[3]);
     Hal_Voltage_Read();
+    Hal_Pwm();
 }
 
 // void Hal_Adc_SW(void)

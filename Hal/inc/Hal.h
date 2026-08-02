@@ -28,6 +28,7 @@ void Hal_Init(void);
 void Hal_Key(void);
 void Hal_Led(Led_ChannelType channel, uint8_t state);
 void Hal_Voltage_Read(void);
+void Hal_Pwm(void);
 void Hal_test(void);
 // void Hal_Adc_SW(void);
 
