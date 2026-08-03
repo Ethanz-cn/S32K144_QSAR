@@ -24,11 +24,20 @@ typedef enum
 
 } Led_ChannelType;
 
+typedef enum
+{
+    Pwm_0 = 1,
+    Pwm_1 = 2,
+    Pwm_2 = 3,
+    Pwm_3 = 4
+
+} Pwm_Channel;
+
 void Hal_Init(void);
 void Hal_Key(void);
 void Hal_Led(Led_ChannelType channel, uint8_t state);
 void Hal_Voltage_Read(void);
-void Hal_Pwm(void);
+void Hal_Pwm(Pwm_Channel channel, uint16_t value);
 void Hal_test(void);
 // void Hal_Adc_SW(void);
 

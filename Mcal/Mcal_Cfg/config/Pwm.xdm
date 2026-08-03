@@ -94,12 +94,8 @@
                       <a:a name="ENABLE" value="false"/>
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:ref>
-                    <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
-                    <d:var name="PwmPeriodDefault" type="FLOAT" value="1.25E-4">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                    <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true"/>
+                    <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
                            value="PWM_FIXED_PERIOD">
                       <a:a name="ENABLE" value="false"/>
@@ -146,9 +142,7 @@
                     <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="PwmPeriodDefault" type="FLOAT" value="1.25E-4">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                    <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
                            value="PWM_FIXED_PERIOD">
                       <a:a name="ENABLE" value="false"/>
@@ -195,9 +189,7 @@
                     <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="PwmPeriodDefault" type="FLOAT" value="1.25E-4">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                    <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
                            value="PWM_FIXED_PERIOD">
                       <a:a name="ENABLE" value="false"/>
@@ -244,9 +236,7 @@
                     <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="PwmPeriodDefault" type="FLOAT" value="1.25E-4">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                    <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
                            value="PWM_FIXED_PERIOD">
                       <a:a name="ENABLE" value="false"/>
@@ -277,17 +267,13 @@
                   <d:ctr name="PwmFtmModule_0" type="IDENTIFIABLE">
                     <d:var name="FtmModule" type="ENUMERATION" value="FTM_3"/>
                     <d:var name="PwmPrescaler" type="ENUMERATION" 
-                           value="PRESC_1">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                           value="PRESC_8"/>
                     <d:var name="PwmPrescaler_Alternate" type="ENUMERATION" 
                            value="PRESC_1">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
                     <d:var name="PwmClockSelection" type="ENUMERATION" 
-                           value="PWM_SYSTEM_CLOCK">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                           value="PWM_EXTERNAL_CLOCK"/>
                     <d:var name="PwmChanEdgeAlignment" type="ENUMERATION" 
                            value="PWM_EDGE_ALIGNED">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -550,7 +536,8 @@
                 <d:var name="PwmFaultSupport" type="BOOLEAN" value="false">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="PwmFtmEnableExtTrigger" type="BOOLEAN" value="true"/>
+                <d:var name="PwmFtmEnableExtTrigger" type="BOOLEAN" 
+                       value="false"/>
                 <d:var name="PwmEnablePhaseShift" type="BOOLEAN" value="false">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
@@ -1230,15 +1217,9 @@
                 <d:var name="ModuleId" type="INTEGER" value="121">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="SwMajorVersion" type="INTEGER" value="1">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwMinorVersion" type="INTEGER" value="0">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwPatchVersion" type="INTEGER" value="5">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
+                <d:var name="SwMajorVersion" type="INTEGER" value="1"/>
+                <d:var name="SwMinorVersion" type="INTEGER" value="0"/>
+                <d:var name="SwPatchVersion" type="INTEGER" value="5"/>
                 <d:var name="VendorApiInfix" type="STRING" value="">
                   <a:a name="ENABLE" value="false"/>
                   <a:a name="IMPORTER_INFO" value="@DEF"/>

@@ -312,7 +312,7 @@ static CONST(Pwm_Ftm_ModuleConfigType, PWM_CONST) Pwm_Ftm_ModuleConfig_PB[PWM_FT
         (FTM_CONF_BDMMODE_ALLSTOP_U32 | ((uint32) 0U) | ((uint32) 0)),
 
         /** @brief FTM_3_SC register */
-        (FTM_SC_CLKS_SYS_CLOCK_U32 | FTM_SC_PS_DIV1_U32 |  ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)3U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)2U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)1U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)0U ))| ((uint32)0)),
+        (FTM_SC_CLKS_EXTERNAL_CLOCK_U32 | FTM_SC_PS_DIV8_U32 | ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)3U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)2U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)1U ))| ((uint32)1U << (FTM_SC_PWMOUTPUTEN_SHIFT + (uint32)0U ))| ((uint32)0)),
 
 
         /** @brief FTM_3_SYNC register */
@@ -330,8 +330,8 @@ static CONST(Pwm_Ftm_ModuleConfigType, PWM_CONST) Pwm_Ftm_ModuleConfig_PB[PWM_FT
          /** @brief Id of the referenced FTM module: FTM_3 */
         PWM_FTM_3,
 
-        /** @brief Default period value: , freq = 6.4E11 Hz: FTM_3_MOD register*/
-        ((Pwm_PeriodType) 0)
+        /** @brief Default period value: , freq = 1000.0 Hz: FTM_3_MOD register*/
+        ((Pwm_PeriodType) 10000)
 
 #if (PWM_FAULT_SUPPORTED == STD_ON)
         ,
@@ -345,11 +345,6 @@ static CONST(Pwm_Ftm_ModuleConfigType, PWM_CONST) Pwm_Ftm_ModuleConfig_PB[PWM_FT
         /** @brief Fault notification callbacks */
        { NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR }
 #endif /* (PWM_FAULT_SUPPORTED == STD_ON) */
-#if (PWM_FTM_ENABLE_EXT_TRIGGERS == STD_ON)
-        ,
-        /** @brief FTM_3_EXTTRIG register */
-        ((uint32)0U|((uint32)1U <<  (uint32)6U))
-#endif /* (PWM_FTM_ENABLE_EXT_TRIGGERS == STD_ON) */
     }
 };
 /**

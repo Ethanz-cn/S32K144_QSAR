@@ -63,16 +63,16 @@ void Hal_Led(Led_ChannelType channel, uint8_t state)
     switch (channel)
     {
     case 1:
-        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1,state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1, state);
         break;
     case 2:
-        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2,state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2, state);
         break;
     case 3:
-        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3,state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3, state);
         break;
     case 4:
-        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4,state);
+        Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4, state);
         break;
     
     default:
@@ -86,12 +86,33 @@ void Hal_Voltage_Read(void)
     adc_voltage_mv[1] = (3.3f) * 1000 / 4096 * adc_buf[1];
 
 }
-void Hal_Pwm(void)
+
+void Hal_Pwm(Pwm_Channel channel, uint16_t value)
 {
-    Pwm_SetDutyCycle(PwmChannel_0,0x1000);
-    Pwm_SetDutyCycle(PwmChannel_1,0x1000);
-    Pwm_SetDutyCycle(PwmChannel_2,0x1000);
-    Pwm_SetDutyCycle(PwmChannel_3,0x1000);
+    /*
+    Pwm frequency is set 10ms
+    duty cycle is 0%   --> value = 0
+    duty cycle is 50%  --> value = 0x4000
+    duty cycle is 100% --> value = 0x8000
+    */
+    switch (channel)
+    {
+    case 1:
+        Pwm_SetDutyCycle(PwmChannel_0, value);
+        break;
+    case 2:
+        Pwm_SetDutyCycle(PwmChannel_1, value);
+        break;
+    case 3:
+        Pwm_SetDutyCycle(PwmChannel_2, value);
+        break;
+    case 4:
+        Pwm_SetDutyCycle(PwmChannel_3, value);
+        break;
+    
+    default:
+        break;
+    }
 }
 
 void Hal_test(void)
@@ -103,7 +124,10 @@ void Hal_test(void)
     Hal_Led(LED_3_R, Led_state[2]);
     Hal_Led(LED_4_Y, Led_state[3]);
     Hal_Voltage_Read();
-    Hal_Pwm();
+    Hal_Pwm(Pwm_0, 0x1000);
+    Hal_Pwm(Pwm_1, 0x2000);
+    Hal_Pwm(Pwm_2, 0x3000);
+    Hal_Pwm(Pwm_3, 0x4000);
 }
 
 // void Hal_Adc_SW(void)

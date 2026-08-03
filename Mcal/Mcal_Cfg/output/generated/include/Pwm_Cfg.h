@@ -394,7 +394,7 @@ extern "C" {
 * @brief      Switch for enabling external trigger generation
 *
 */
-#define PWM_FTM_ENABLE_EXT_TRIGGERS               (STD_ON)
+#define PWM_FTM_ENABLE_EXT_TRIGGERS               (STD_OFF)
 
 /**
 * @brief      Switch for enabling phase shift feature
