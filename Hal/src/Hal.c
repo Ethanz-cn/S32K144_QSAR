@@ -62,16 +62,16 @@ void Hal_Led(Led_ChannelType channel, uint8_t state)
 {
     switch (channel)
     {
-    case 1:
+    case LED_1_B:
         Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1, state);
         break;
-    case 2:
+    case LED_2_G:
         Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2, state);
         break;
-    case 3:
+    case LED_3_R:
         Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3, state);
         break;
-    case 4:
+    case LED_4_Y:
         Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4, state);
         break;
     
@@ -87,27 +87,33 @@ void Hal_Voltage_Read(void)
 
 }
 
-void Hal_Pwm(Pwm_Channel channel, uint16_t value)
+void Hal_Pwm(Pwm_Channel channel, uint16_t period, uint16_t value)
 {
     /*
-    Pwm frequency is set 10ms
+    default frequency of Pwm is set 10ms (8Mhz Peripheral Clock with PRESC_8)
+
+    frequency is 10ms  --> period = 10000
+    frequency is 20ms  --> period = 20000
+    frequency is 30ms  --> period = 30000
+    frequency is 40ms  --> period = 40000
+
     duty cycle is 0%   --> value = 0
     duty cycle is 50%  --> value = 0x4000
     duty cycle is 100% --> value = 0x8000
     */
     switch (channel)
     {
-    case 1:
-        Pwm_SetDutyCycle(PwmChannel_0, value);
+    case Pwm_0:
+        Pwm_SetPeriodAndDuty(PwmChannel_0, period, value);
         break;
-    case 2:
-        Pwm_SetDutyCycle(PwmChannel_1, value);
+    case Pwm_1:
+        Pwm_SetPeriodAndDuty(PwmChannel_1, period, value);
         break;
-    case 3:
-        Pwm_SetDutyCycle(PwmChannel_2, value);
+    case Pwm_2:
+        Pwm_SetPeriodAndDuty(PwmChannel_2, period, value);
         break;
-    case 4:
-        Pwm_SetDutyCycle(PwmChannel_3, value);
+    case Pwm_3:
+        Pwm_SetPeriodAndDuty(PwmChannel_3, period, value);
         break;
     
     default:
@@ -124,10 +130,10 @@ void Hal_test(void)
     Hal_Led(LED_3_R, Led_state[2]);
     Hal_Led(LED_4_Y, Led_state[3]);
     Hal_Voltage_Read();
-    Hal_Pwm(Pwm_0, 0x1000);
-    Hal_Pwm(Pwm_1, 0x2000);
-    Hal_Pwm(Pwm_2, 0x3000);
-    Hal_Pwm(Pwm_3, 0x4000);
+    Hal_Pwm(Pwm_0, 20000, 0x1000);
+    Hal_Pwm(Pwm_1, 20000, 0x2000);
+    Hal_Pwm(Pwm_2, 20000, 0x3000);
+    Hal_Pwm(Pwm_3, 20000, 0x4000);
 }
 
 // void Hal_Adc_SW(void)

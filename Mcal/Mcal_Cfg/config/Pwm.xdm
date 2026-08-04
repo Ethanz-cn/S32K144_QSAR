@@ -97,9 +97,8 @@
                     <d:var name="PwmPeriodInTicks" type="BOOLEAN" value="true"/>
                     <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
-                           value="PWM_FIXED_PERIOD">
-                      <a:a name="ENABLE" value="false"/>
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                           value="PWM_VARIABLE_PERIOD">
+                      <a:a name="ENABLE" value="true"/>
                     </d:var>
                     <d:var name="PwmPolarity" type="ENUMERATION" 
                            value="PWM_HIGH">
@@ -144,9 +143,8 @@
                     </d:var>
                     <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
-                           value="PWM_FIXED_PERIOD">
-                      <a:a name="ENABLE" value="false"/>
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                           value="PWM_VARIABLE_PERIOD">
+                      <a:a name="ENABLE" value="true"/>
                     </d:var>
                     <d:var name="PwmPolarity" type="ENUMERATION" 
                            value="PWM_HIGH">
@@ -191,9 +189,8 @@
                     </d:var>
                     <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
-                           value="PWM_FIXED_PERIOD">
-                      <a:a name="ENABLE" value="false"/>
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                           value="PWM_VARIABLE_PERIOD">
+                      <a:a name="ENABLE" value="true"/>
                     </d:var>
                     <d:var name="PwmPolarity" type="ENUMERATION" 
                            value="PWM_HIGH">
@@ -238,9 +235,8 @@
                     </d:var>
                     <d:var name="PwmPeriodDefault" type="FLOAT" value="10000.0"/>
                     <d:var name="PwmChannelClass" type="ENUMERATION" 
-                           value="PWM_FIXED_PERIOD">
-                      <a:a name="ENABLE" value="false"/>
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                           value="PWM_VARIABLE_PERIOD">
+                      <a:a name="ENABLE" value="true"/>
                     </d:var>
                     <d:var name="PwmPolarity" type="ENUMERATION" 
                            value="PWM_HIGH">

@@ -377,7 +377,7 @@ static CONST(Pwm_ChannelConfigType, PWM_CONST) Pwm_Channels_PB[PWM_CONF_CHANNELS
    /** @brief PwmChannel_0 */
     {
         /** @brief Channel class: Variable/Fixed/Fixed_Shifted period */
-        PWM_FIXED_PERIOD
+        PWM_VARIABLE_PERIOD
 
 #if (PWM_NOTIFICATION_SUPPORTED == STD_ON)
         ,
@@ -391,7 +391,7 @@ static CONST(Pwm_ChannelConfigType, PWM_CONST) Pwm_Channels_PB[PWM_CONF_CHANNELS
    /** @brief PwmChannel_1 */
     {
         /** @brief Channel class: Variable/Fixed/Fixed_Shifted period */
-        PWM_FIXED_PERIOD
+        PWM_VARIABLE_PERIOD
 
 #if (PWM_NOTIFICATION_SUPPORTED == STD_ON)
         ,
@@ -405,7 +405,7 @@ static CONST(Pwm_ChannelConfigType, PWM_CONST) Pwm_Channels_PB[PWM_CONF_CHANNELS
    /** @brief PwmChannel_2 */
     {
         /** @brief Channel class: Variable/Fixed/Fixed_Shifted period */
-        PWM_FIXED_PERIOD
+        PWM_VARIABLE_PERIOD
 
 #if (PWM_NOTIFICATION_SUPPORTED == STD_ON)
         ,
@@ -419,7 +419,7 @@ static CONST(Pwm_ChannelConfigType, PWM_CONST) Pwm_Channels_PB[PWM_CONF_CHANNELS
    /** @brief PwmChannel_3 */
     {
         /** @brief Channel class: Variable/Fixed/Fixed_Shifted period */
-        PWM_FIXED_PERIOD
+        PWM_VARIABLE_PERIOD
 
 #if (PWM_NOTIFICATION_SUPPORTED == STD_ON)
         ,
