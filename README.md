@@ -44,7 +44,7 @@ Project file structure is corresponding to the software architecture.
      └──CMakeLists.txt 
  ├──Hal/ #Hardware Abstarction Layer 
      └──CMakeLists.txt 
- ├──Mcal/ Microcontroller Abstarction Layer
+ ├──Mcal/ #Microcontroller Abstarction Layer
      └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
      └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
      └──CMakeLists.txt 
