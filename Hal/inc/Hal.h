@@ -36,6 +36,10 @@ typedef enum
 void Hal_Init(void);
 void Hal_Key(void);
 void Hal_Led(Led_ChannelType channel, uint8_t state);
+void Hal_LED_1_B_Flip(void);
+void Hal_LED_2_G_Flip(void);
+void Hal_LED_3_R_Flip(void);
+void Hal_LED_4_Y_Flip(void);
 void Hal_Voltage_Read(void);
 void Hal_Pwm(Pwm_Channel channel, uint16_t period, uint8_t dutyPercent);
 void Hal_Icu_get_duty_period(void);

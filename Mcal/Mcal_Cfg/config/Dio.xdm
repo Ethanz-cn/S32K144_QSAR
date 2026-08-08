@@ -83,9 +83,7 @@
                 <d:var name="DioReversePortBits" type="BOOLEAN" value="false">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="DioFlipChannelApi" type="BOOLEAN" value="false">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
+                <d:var name="DioFlipChannelApi" type="BOOLEAN" value="true"/>
                 <d:var name="DioReadZeroForUndefinedPortPins" type="BOOLEAN" 
                        value="false">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>

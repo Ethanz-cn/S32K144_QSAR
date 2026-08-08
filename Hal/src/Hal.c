@@ -19,6 +19,7 @@
 #include "Adc.h"
 #include "Pwm.h"
 #include "Icu.h"
+#include "Gpt.h"
 
 Adc_CalibrationStatusType AdcCalibStatus;
 Adc_ValueGroupType adc_buf[2];
@@ -57,6 +58,14 @@ void Hal_Init(void)
 	Icu_StartSignalMeasurement(IcuChannel_0);
     Icu_EnableNotification(IcuChannel_2);
 	Icu_StartSignalMeasurement(IcuChannel_2);
+
+    Gpt_Init(&Gpt_Config);
+    /*Start the timer and set it to Running state with a timeout of 100ms*/
+    /*  Counter = ( Timeout * Tfrec ) / Preescler
+        Counter = ( 0.100 * 4MHz ) / 1 = 400,000      */
+    Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 400000u);
+    /*Enable notifications, Gpt_TimeoutCallback will be called on each timeout*/
+    Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
 }
 
 void Hal_Key(void)
@@ -88,6 +97,26 @@ void Hal_Led(Led_ChannelType channel, uint8_t state)
     default:
         break;
     }
+}
+
+void Hal_LED_1_B_Flip(void)
+{
+    Dio_FlipChannel(DioConf_DioChannel_MCU_LED_1);
+}
+
+void Hal_LED_2_G_Flip(void)
+{
+    Dio_FlipChannel(DioConf_DioChannel_MCU_LED_2);
+}
+
+void Hal_LED_3_R_Flip(void)
+{
+    Dio_FlipChannel(DioConf_DioChannel_MCU_LED_3);
+}
+
+void Hal_LED_4_Y_Flip(void)
+{
+    Dio_FlipChannel(DioConf_DioChannel_MCU_LED_4);
 }
 
 void Hal_Voltage_Read(void)

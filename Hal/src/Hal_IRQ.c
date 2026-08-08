@@ -13,6 +13,7 @@
 #include "nvic.h"
 #include "Adc.h"
 #include "Icu.h"
+#include "Gpt.h"
 
 extern Adc_ValueGroupType adc_buf[2];
 extern Icu_DutyCycleType icu_data[2];
@@ -32,6 +33,8 @@ void Hal_IRQ_Enable(void)
     NVIC_SetPriority(FTM0_Ch2_Ch3_IRQn, NVIC_EncodePriority_With_Group0(5,0));
     NVIC_EnableIRQ(FTM0_Ch2_Ch3_IRQn);
 
+    NVIC_SetPriority(LPIT0_Ch0_IRQn, NVIC_EncodePriority_With_Group0(5,0));
+    NVIC_EnableIRQ(LPIT0_Ch0_IRQn);
 
 }
 
@@ -64,4 +67,19 @@ void FTM0_Ch2_Ch3_IRQHandler(void)
     Icu_Ftm_ProcessInterrupt(ICU_FTM_0_CH_2);
     Icu_Ftm_ProcessInterrupt(ICU_FTM_0_CH_3);
     NewSampleFlag_IcuChannel_2 = TRUE;
+}
+
+void LPIT0_Ch0_IRQHandler(void)
+{
+    Gpt_LPit_ProcessCommonInterrupt(LPIT_0_CH_0);
+}
+
+void Gpt_Notification(void)
+{  
+    static uint16_t gpt_cnt;
+    gpt_cnt++;
+    // Hal_LED_1_B_Flip();
+    // Hal_LED_2_G_Flip();
+    // Hal_LED_3_R_Flip();
+    // Hal_LED_4_Y_Flip();
 }
