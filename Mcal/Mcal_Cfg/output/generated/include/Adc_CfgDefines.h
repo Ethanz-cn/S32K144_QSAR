@@ -297,7 +297,6 @@ extern "C"{
 * @brief IRQ definition
 */
 #define ADC_UNIT_0_ISR_USED
-#define ADC_UNIT_1_ISR_USED
 
 
 

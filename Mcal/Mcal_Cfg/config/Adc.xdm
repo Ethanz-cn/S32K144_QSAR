@@ -234,7 +234,7 @@
                         <d:var name="AdcGroupAccessMode" type="ENUMERATION" 
                                value="ADC_ACCESS_MODE_SINGLE"/>
                         <d:var name="AdcGroupConversionMode" type="ENUMERATION" 
-                               value="ADC_CONV_MODE_ONESHOT"/>
+                               value="ADC_CONV_MODE_CONTINUOUS"/>
                         <d:var name="AdcGroupConversionType" type="ENUMERATION" 
                                value="ADC_CONV_TYPE_NORMAL">
                           <a:a name="IMPORTER_INFO" value="@DEF"/>
@@ -307,11 +307,11 @@
                                  value="ASPath:/Adc/Adc/AdcConfigSet/AdcHwUnit_0/MCU_ADC0_CH3"/>
                         </d:lst>
                         <d:lst name="AdcChannelDelay">
-                          <d:var type="INTEGER" value="16000"/>
+                          <d:var type="INTEGER" value="4000"/>
                         </d:lst>
                         <d:ctr name="AdcGroupNormalConversionTimings" 
                                type="IDENTIFIABLE">
-                          <a:a name="ENABLE" value="true"/>
+                          <a:a name="ENABLE" value="false"/>
                           <d:var name="AdcGroupHardwareAverageEnable" 
                                  type="BOOLEAN" value="true"/>
                           <d:var name="AdcGroupHardwareAverageSelect" 
@@ -423,7 +423,7 @@
                       <a:v>@CALC</a:v>
                     </a:a>
                   </d:var>
-                  <d:var name="AdcInterruptEnable" type="BOOLEAN" value="true"/>
+                  <d:var name="AdcInterruptEnable" type="BOOLEAN" value="false"/>
                 </d:ctr>
               </d:lst>
               <d:ctr name="AdcPublishedInformation" type="IDENTIFIABLE">

@@ -17,13 +17,13 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 
 This layered software architecture runs on the S32K144 microcontroller. All modules adopt a one-way downward dependency to decouple the software logic from the underlying hardware.
 
-1. **Application** implements business logic, relying on the **Communication Service Layer**, **Hardware Abstract Layer** and **RTOS**.
+1. **Application** implements business logic, relying on the **Communication Service Layer**, **Hardware Abstarction Layer** and **RTOS**.
 
-2. The **Communication Service Layer** calls the **Communication Abstract Layer** to handle communication-related logic.
+2. The **Communication Service Layer** calls the **Communication Abstarction Layer** to handle communication-related logic.
 
-3. The **Communication Abstract Layer** and **Hardware Abstract Layer** both depend on the lowest **MCAL** driver module to access peripheral hardware.
+3. The **Communication Abstarction Layer** and **Hardware Abstarction Layer** both depend on the lowest **MCAL** driver module to access peripheral hardware.
 
-4. **RTOS** obtains the system clock from the **Hardware Abstract Layer** to implement task scheduling.
+4. **RTOS** obtains the system clock from the **Hardware Abstarction Layer** to implement task scheduling.
 
 ![alt text](Documents/QSAR.png)
 
@@ -33,24 +33,25 @@ Project file structure is corresponding to the software architecture.
 
 ```
  S32K144_QSAR/ #Root 
- ├──App/ 
+ ├──App/ #Application 
      └──CMakeLists.txt 
- ├──Cal/ 
+ ├──Cal/ #Communication Abstarction Layer 
      └──CMakeLists.txt 
  ├──Common/ #Common header files
      └──*.h 
      └──CMakeLists.txt  
- ├──Csl/ 
+ ├──Csl/ #Communication Service Layer 
      └──CMakeLists.txt 
- ├──Hal/ 
+ ├──Hal/ #Hardware Abstarction Layer 
      └──CMakeLists.txt 
- ├──Mcal/ 
+ ├──Mcal/ #Microcontroller Abstarction Layer
      └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
      └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
      └──CMakeLists.txt 
  ├──Platform/ #Platform files provided from S32DS 
      └──devices/ 
      └──Linker_Files/ 
+     └──nvic/ 
      └──Startup_Code/ 
      └──CMakeLists.txt 
  ├──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 

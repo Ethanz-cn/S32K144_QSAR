@@ -179,7 +179,7 @@ void RTOS_CyclicTask_10ms(void *argument)
 
     for(;;)
     {
-        Hal_Adc_SW();
+        Hal_test();
         g_10ms_cnt++;
         osDelay(10);
     }

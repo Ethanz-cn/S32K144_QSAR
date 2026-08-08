@@ -231,7 +231,7 @@ static CONST(Adc_ChannelType, ADC_CONST) Adc_Group0_Assignment_0[ADC_CFGSET_GROU
 */
 static CONST(uint16, ADC_CONST) Adc_Group0_Delays_0_[1] =
 {
-    16000U
+    4000U
 };
 /**
 * @brief          Group Channel Delays on ADC Hardware unit 1.
@@ -401,7 +401,7 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         /**< @brief Access mode */
         ADC_ACCESS_MODE_SINGLE,
         /**< @brief Conversion mode */
-        ADC_CONV_MODE_ONESHOT,
+        ADC_CONV_MODE_CONTINUOUS,
         /**< @brief Conversion type */
         ADC_CONV_TYPE_NORMAL,
 #if (ADC_PRIORITY_IMPLEMENTATION != ADC_PRIORITY_NONE)
@@ -441,9 +441,9 @@ static CONST(Adc_GroupConfigurationType, ADC_CONST) Adc_GroupsCfg[] =
         (Adc_ChannelIndexType)ADC_CFGSET_GROUP_0_CHANNELS,
 #if (STD_OFF == ADC_SET_ADC_CONV_TIME_ONCE)
          /* Group Normal Conversion Timings */
-        (uint32)1UL,
-        (uint32)(ADC12BSARV2_SC3_AVGE_EN_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32 ),
-        (uint32)ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
+        2UL,
+        (uint32)(ADC12BSARV2_SC3_AVGE_DIS_U32 | ADC12BSARV2_SC3_AVGS_4_SAMPLES_U32),
+        ADC12BSARV2_CFG1_CLOCK_DIV1_U32,
          /* Group Alternate Conversion Timings */
         #if (ADC_DUAL_CLOCK_MODE == STD_ON)
         2UL,
