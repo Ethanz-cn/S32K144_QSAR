@@ -11,6 +11,7 @@ file(GLOB_RECURSE MCAL_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Adc/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Mcl/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Pwm/src/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Icu/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Det/src/*.c
 )
 

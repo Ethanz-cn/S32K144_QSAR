@@ -37,7 +37,8 @@ void Hal_Init(void);
 void Hal_Key(void);
 void Hal_Led(Led_ChannelType channel, uint8_t state);
 void Hal_Voltage_Read(void);
-void Hal_Pwm(Pwm_Channel channel, uint16_t period, uint16_t value);
+void Hal_Pwm(Pwm_Channel channel, uint16_t period, uint8_t dutyPercent);
+void Hal_Icu_get_duty_period(void);
 void Hal_test(void);
 // void Hal_Adc_SW(void);
 

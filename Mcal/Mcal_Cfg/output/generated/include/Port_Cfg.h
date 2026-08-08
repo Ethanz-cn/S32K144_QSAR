@@ -767,6 +767,14 @@ extern "C" {
 #define PortConfigSet_PortContainer_0_MCU_FTM3_CH2  18
 /** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
 #define PortConfigSet_PortContainer_0_MCU_FTM3_CH3  19
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_FTM0_CH0  20
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_FTM0_CH1  21
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_FTM0_CH2  22
+/** @violates @ref PORT_CFG_H_REF_1 The used compilers use more than 31 chars for identifiers. */
+#define PortConfigSet_PortContainer_0_MCU_FTM0_CH3  23
 
 
 /**
@@ -787,12 +795,12 @@ extern "C" {
 /**
 * @brief The maximum number of configured pins
 */
-#define PORT_MAX_CONFIGURED_PADS_U16                        ((uint16)20)
+#define PORT_MAX_CONFIGURED_PADS_U16                        ((uint16)24)
 
 /**
  * @brief Number of UnUsed pin array
 */
-#define PORT_MAX_UNUSED_PADS_U16   (69U)
+#define PORT_MAX_UNUSED_PADS_U16   (65U)
 
 /**
 * @brief Port driver Post-build configuration switch
