@@ -20,6 +20,7 @@
 #include "Pwm.h"
 #include "Icu.h"
 #include "Gpt.h"
+#include "Spi.h"
 
 Adc_CalibrationStatusType AdcCalibStatus;
 Adc_ValueGroupType adc_buf[2];
@@ -45,6 +46,7 @@ void Hal_Init(void)
     /*Peripherals init*/
     Port_Init(&Port_Config);
     I2c_Init(&I2c_Config);
+    Spi_Init(&Spi_Config);
 
     Adc_Init(&Adc_Config);
     Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
@@ -66,6 +68,7 @@ void Hal_Init(void)
     Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 400000u);
     /*Enable notifications, Gpt_TimeoutCallback will be called on each timeout*/
     Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
+
 }
 
 void Hal_Key(void)
@@ -190,6 +193,18 @@ void Hal_Icu_get_duty_period(void)
     }
 }
 
+void Hal_Spi_test(void)
+{
+    static Spi_DataBufferType TxBuffer[4];
+    static Spi_DataBufferType RxBuffer[4];
+
+    TxBuffer[0] = 0xAA;
+    TxBuffer[1] = 0xAA;
+    TxBuffer[2] = 0xAA;
+    TxBuffer[3] = 0xAA;
+    Spi_SetupEB(SpiConf_SpiChannel_SpiChannel_0, TxBuffer, RxBuffer, 4);
+    Spi_SyncTransmit(SpiConf_SpiSequence_SpiSequence_0);
+}
 
 void Hal_test(void)
 {
@@ -206,6 +221,7 @@ void Hal_test(void)
     Hal_Pwm(Pwm_2, 20000, Pwm_duty[2]);
     Hal_Pwm(Pwm_3, 20000, Pwm_duty[3]);
     Hal_Icu_get_duty_period();
+    Hal_Spi_test();
 }
 
 // void Hal_Adc_SW(void)

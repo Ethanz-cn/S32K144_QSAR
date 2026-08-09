@@ -14,6 +14,7 @@ file(GLOB_RECURSE MCAL_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Icu/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Gpt/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Det/src/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Spi/src/*.c
 )
 
 SUBDIRLIST(MCAL_ALL_INC_DIRS ${CMAKE_CURRENT_SOURCE_DIR})

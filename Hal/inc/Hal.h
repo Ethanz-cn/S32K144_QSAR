@@ -43,6 +43,7 @@ void Hal_LED_4_Y_Flip(void);
 void Hal_Voltage_Read(void);
 void Hal_Pwm(Pwm_Channel channel, uint16_t period, uint8_t dutyPercent);
 void Hal_Icu_get_duty_period(void);
+void Hal_Spi_test(void);
 void Hal_test(void);
 // void Hal_Adc_SW(void);
 
