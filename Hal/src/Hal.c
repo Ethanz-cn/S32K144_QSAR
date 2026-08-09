@@ -221,7 +221,7 @@ void Hal_test(void)
     Hal_Pwm(Pwm_2, 20000, Pwm_duty[2]);
     Hal_Pwm(Pwm_3, 20000, Pwm_duty[3]);
     Hal_Icu_get_duty_period();
-    Hal_Spi_test();
+    // Hal_Spi_test();
 }
 
 // void Hal_Adc_SW(void)

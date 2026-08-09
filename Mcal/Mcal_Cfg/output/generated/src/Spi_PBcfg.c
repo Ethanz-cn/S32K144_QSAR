@@ -450,7 +450,7 @@ static CONST(Spi_ChannelConfigType, SPI_CONST) SpiChannelConfig_PB[1] =
         EB,
         (uint32)0x55u,
 
-        4U,
+        6U,
         &Buffer_PBSpiChannel_0,
         &Spi_aSpiChannelState[0]
     }

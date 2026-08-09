@@ -62,7 +62,7 @@
                       <a:a name="ENABLE" value="false"/>
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="SpiEbMaxLength" type="INTEGER" value="4"/>
+                    <d:var name="SpiEbMaxLength" type="INTEGER" value="6"/>
                     <d:var name="SpiIbNBuffers" type="INTEGER" value="1">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
