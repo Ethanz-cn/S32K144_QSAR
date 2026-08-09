@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 file(GLOB_RECURSE MCAL_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Cfg/output/generated/src/*.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Stub_SchM.c 
+    ${CMAKE_CURRENT_SOURCE_DIR}/Stub_SchM.c 
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Base/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Mcu/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Mcal_Modules/Port/src/*.c
