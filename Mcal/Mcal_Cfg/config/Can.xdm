@@ -374,7 +374,7 @@
                            value="ASPath:/Can/Can/CanConfigSet/CanController_0"/>
                     <d:ref name="CanMainFunctionRWPeriodRef" type="REFERENCE" 
                            value="ASPath:/Can/Can/CanGeneral/CanMainFunctionRWPeriods_0">
-                      <a:a name="ENABLE" value="true"/>
+                      <a:a name="ENABLE" value="false"/>
                     </d:ref>
                     <d:ref name="CanRAMBlockRef" type="REFERENCE" >
                       <a:a name="ENABLE" value="false"/>
@@ -520,15 +520,9 @@
                 <d:var name="ModuleId" type="INTEGER" value="80">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
-                <d:var name="SwMajorVersion" type="INTEGER" value="1">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwMinorVersion" type="INTEGER" value="0">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
-                <d:var name="SwPatchVersion" type="INTEGER" value="5">
-                  <a:a name="IMPORTER_INFO" value="@DEF"/>
-                </d:var>
+                <d:var name="SwMajorVersion" type="INTEGER" value="1"/>
+                <d:var name="SwMinorVersion" type="INTEGER" value="0"/>
+                <d:var name="SwPatchVersion" type="INTEGER" value="5"/>
                 <d:var name="VendorApiInfix" type="STRING" value="">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
                 </d:var>
