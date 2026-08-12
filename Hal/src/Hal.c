@@ -21,6 +21,7 @@
 #include "Icu.h"
 #include "Gpt.h"
 #include "Spi.h"
+#include "Can.h"
 
 Adc_CalibrationStatusType AdcCalibStatus;
 Adc_ValueGroupType adc_buf[2];
@@ -68,6 +69,9 @@ void Hal_Init(void)
     Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 400000u);
     /*Enable notifications, Gpt_TimeoutCallback will be called on each timeout*/
     Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
+
+    Can_Init(&Can_Config);
+    Can_SetControllerMode(CanConf_CanController_CanController_0, CAN_CS_STARTED);
 
 }
 

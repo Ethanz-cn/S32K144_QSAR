@@ -504,3 +504,76 @@ void SchM_Exit_Spi_SPI_EXCLUSIVE_AREA_02(void)
 {
     ENABLE_INTERRUPTS();
 }
+
+/*Can*/
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_06(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_06(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_07(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_07(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_08(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_08(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_03(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_03(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_13(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_13(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_09(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_09(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_04(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_04(void)
+{
+    ENABLE_INTERRUPTS();
+}
+
+void SchM_Enter_Can_CAN_EXCLUSIVE_AREA_05(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_05(void)
+{
+    ENABLE_INTERRUPTS();
+}
