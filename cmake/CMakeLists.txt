@@ -73,6 +73,7 @@ add_subdirectory(${ROOT_DIR}/Platform Platform_out)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
 add_subdirectory(${ROOT_DIR}/RTOS RTOS_out)
 add_subdirectory(${ROOT_DIR}/HAL HAL_out)
+add_subdirectory(${ROOT_DIR}/Cal Cal_out)
 add_subdirectory(${ROOT_DIR}/App App_out)
 
 include_directories(
@@ -81,12 +82,18 @@ include_directories(
 # ===================== dependency is established layer by layer from the top to bottom =====================
 set(all_module_libs
     App_lib
-    HAL_lib
+
     -Wl,--whole-archive
+    Cal_lib
+    -Wl,--no-whole-archive
+
+    HAL_lib
     RTOS_lib
+
     -Wl,--whole-archive
     Mcal_lib
     -Wl,--no-whole-archive
+
     Platform_lib
 )
 # =====================  generate the final elf target =====================
