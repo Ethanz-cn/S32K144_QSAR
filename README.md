@@ -47,7 +47,7 @@ Project file structure is corresponding to the software architecture.
  ├──Mcal/ #Microcontroller Abstarction Layer
      └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
      └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
-     └──Stub_SchM.c #AUTOSAR SchM empty stub for MCAL standalone compile
+     └──Stub_SchM.c #AUTOSAR SchM stub for MCAL compile
      └──CMakeLists.txt 
  ├──Platform/ #Platform files provided from S32DS 
      └──devices/ 
