@@ -71,8 +71,8 @@ ENDMACRO()
 add_subdirectory(${ROOT_DIR}/Common Common_out)
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
-add_subdirectory(${ROOT_DIR}/RTOS RTOS_out)
-add_subdirectory(${ROOT_DIR}/HAL HAL_out)
+add_subdirectory(${ROOT_DIR}/Rtos Rtos_out)
+add_subdirectory(${ROOT_DIR}/Hal Hal_out)
 add_subdirectory(${ROOT_DIR}/Cal Cal_out)
 add_subdirectory(${ROOT_DIR}/App App_out)
 
@@ -87,8 +87,8 @@ set(all_module_libs
     Cal_lib
     -Wl,--no-whole-archive
 
-    HAL_lib
-    RTOS_lib
+    Hal_lib
+    Rtos_lib
 
     -Wl,--whole-archive
     Mcal_lib

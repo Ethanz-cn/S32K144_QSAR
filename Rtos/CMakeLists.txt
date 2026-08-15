@@ -10,8 +10,8 @@ file(GLOB_RECURSE RTOS_SRCS
 SUBDIRLIST(RTOS_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
 set(RTOS_HEADER_DIRS ${RTOS_DIRS} PARENT_SCOPE)
 
-add_library(RTOS_lib STATIC ${RTOS_SRCS})
-target_include_directories(RTOS_lib PRIVATE
+add_library(Rtos_lib STATIC ${RTOS_SRCS})
+target_include_directories(Rtos_lib PRIVATE
     ${RTOS_DIRS}
     ${HAL_HEADER_DIRS}
     ${PLATFORM_HEADER_DIRS}

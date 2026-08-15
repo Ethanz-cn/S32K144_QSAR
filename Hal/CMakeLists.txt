@@ -7,8 +7,8 @@ file(GLOB_RECURSE HAL_SRCS
 SUBDIRLIST(HAL_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
 set(HAL_HEADER_DIRS ${HAL_DIRS} PARENT_SCOPE)
 
-add_library(HAL_lib STATIC ${HAL_SRCS})
-target_include_directories(HAL_lib PRIVATE
+add_library(Hal_lib STATIC ${HAL_SRCS})
+target_include_directories(Hal_lib PRIVATE
     ${HAL_DIRS}
     ${MCAL_HEADER_DIRS}
     ${PLATFORM_HEADER_DIRS}
