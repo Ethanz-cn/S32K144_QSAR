@@ -183,7 +183,7 @@ extern "C"{
 
 
 /* This macro defines the total of HOH configured */
-#define CAN_MAXMBCOUNT_PB   1U
+#define CAN_MAXMBCOUNT_PB   4U
 
 /*==================================================================================================
 *                                      LOCAL CONSTANTS
@@ -201,7 +201,10 @@ extern "C"{
 /*==================================================================================================*/
 static CONST(Can_IdType, CAN_CONST) Can_FilterMasks0_PB[CAN_MAXFILTERCOUNT_0] =
 {
-    (Can_IdType)0x0U  /* FilterMasks0[0], "CanHwFilter" */
+    (Can_IdType)0x0U, /* FilterMasks0[0], "CanHwFilter" */
+    (Can_IdType)0x0U, /* FilterMasks0[1], "CanHwFilter" */
+    (Can_IdType)0x0U, /* FilterMasks0[2], "CanHwFilter" */
+    (Can_IdType)0x0U  /* FilterMasks0[3], "CanHwFilter" */
 };
 
 /*==================================================================================================*/
@@ -237,6 +240,84 @@ static CONST(Can_MBConfigObjectType, CAN_CONST) MessageBufferConfigs0_PB[CAN_MAX
         #endif
         /* The parameter is used to detect the MB which is use Polling or Interrupt */
         ,(boolean)FALSE /* CanHardwareObject_0 uses Interrupt */
+    },
+
+    /* CanHardwareObject_1 Message Buffer of Can Controller ID = 0U*/
+    {
+        (Can_HwHandleType)0x1U, /* uIdMaskIndex */
+        (uint8)0U, /* ControllerId  - based on the order from CanController list */
+        CAN_STANDARD, /* ID type: EXTENDED, STANDARD, MIXED */
+        CAN_RECEIVE, /* Receive/Transmit MB configuration */
+        (Can_IdType)0x0U, /* MessageId */
+        (uint8)0x0U, /* Local priority bits used for arbitration */
+        (Can_HwHandleType)0x1U, /* Hardware Object ID */
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        (uint8)0U,
+        #endif
+        /* Read/Write period reference used when POLLING mode is selected for the controller */
+        (uint8)0U, /* HOH configured for INTERRUPT mode, reference not used */
+        
+        (uint16)0x0090U,       /* Address of Message Buffer  */
+        (uint8)8U,    /* Payload lenth of Message Buffer */
+        (uint8)1U    /* The index of MB in message buffer memory */
+        #if (CAN_TRIGGER_TRANSMIT_EN == STD_ON)
+        /* The parameter is used to detect the MB which run with trigger transmit feature */
+        ,(boolean)FALSE
+        #endif
+        /* The parameter is used to detect the MB which is use Polling or Interrupt */
+        ,(boolean)FALSE /* CanHardwareObject_1 uses Interrupt */
+    },
+
+    /* CanHardwareObject_2 Message Buffer of Can Controller ID = 0U*/
+    {
+        (Can_HwHandleType)CAN_MAXMASKCOUNT, /* uIdMaskIndex */
+        (uint8)0U, /* ControllerId  - based on the order from CanController list */
+        CAN_STANDARD, /* ID type: EXTENDED, STANDARD, MIXED */
+        CAN_TRANSMIT, /* Receive/Transmit MB configuration */
+        (Can_IdType)0x0U, /* MessageId */
+        (uint8)0x0U, /* Local priority bits used for arbitration */
+        (Can_HwHandleType)0x2U, /* Hardware Object ID */
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        (uint8)0U,
+        #endif
+        /* Read/Write period reference used when POLLING mode is selected for the controller */
+        (uint8)0U,   /* HOH configured for INTERRUPT mode, reference not used */
+        
+        (uint16)0x00a0U,       /* Address of Message Buffer  */
+        (uint8)8U,    /* Payload lenth of Message Buffer */
+        (uint8)2U    /* The index of MB in message buffer memory */
+        #if (CAN_TRIGGER_TRANSMIT_EN == STD_ON)
+        /* The parameter is used to detect the MB which run with trigger transmit feature */
+        ,(boolean)FALSE
+        #endif
+        /* The parameter is used to detect the MB which is use Polling or Interrupt */
+        ,(boolean)FALSE /* CanHardwareObject_2 uses Interrupt */
+    },
+
+    /* CanHardwareObject_3 Message Buffer of Can Controller ID = 0U*/
+    {
+        (Can_HwHandleType)CAN_MAXMASKCOUNT, /* uIdMaskIndex */
+        (uint8)0U, /* ControllerId  - based on the order from CanController list */
+        CAN_STANDARD, /* ID type: EXTENDED, STANDARD, MIXED */
+        CAN_TRANSMIT, /* Receive/Transmit MB configuration */
+        (Can_IdType)0x0U, /* MessageId */
+        (uint8)0x0U, /* Local priority bits used for arbitration */
+        (Can_HwHandleType)0x3U, /* Hardware Object ID */
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        (uint8)0U,
+        #endif
+        /* Read/Write period reference used when POLLING mode is selected for the controller */
+        (uint8)0U,   /* HOH configured for INTERRUPT mode, reference not used */
+        
+        (uint16)0x00b0U,       /* Address of Message Buffer  */
+        (uint8)8U,    /* Payload lenth of Message Buffer */
+        (uint8)3U    /* The index of MB in message buffer memory */
+        #if (CAN_TRIGGER_TRANSMIT_EN == STD_ON)
+        /* The parameter is used to detect the MB which run with trigger transmit feature */
+        ,(boolean)FALSE
+        #endif
+        /* The parameter is used to detect the MB which is use Polling or Interrupt */
+        ,(boolean)FALSE /* CanHardwareObject_3 uses Interrupt */
     }
 };
 /*==================================================================================================*/
@@ -293,7 +374,7 @@ static CONST(Can_ControlerDescriptorType, CAN_CONST) ControlerDescriptors0_PB[CA
     /* ControlerDescriptor of CanController_0*/
     {
         /* No. of Message Buffers for current controller - u8MaxMBCount */
-        (uint8)1U, /* No. of Message Buffers for current controller - u8MaxMBCount */
+        (uint8)4U, /* No. of Message Buffers for current controller - u8MaxMBCount */
         
         /* No. of BaudRate configured for current controller - u8MaxBaudRateCount */
         (uint8)1U,
@@ -326,9 +407,9 @@ static CONST(Can_ControlerDescriptorType, CAN_CONST) ControlerDescriptors0_PB[CA
         /* ===== Controller Options ===== -  u32Options*/
         (uint32)(
                     /* RX Fifo Disabled */ 
-                    CAN_CONTROLLERCONFIG_ERR_EN_U32 | /* Error Notification enabled */
+                    /* Error Notification disable */ 
                     CAN_CONTROLLERCONFIG_RXINT_EN_U32 | /* There is At least one interrupt HRH */
-                    /* Tx Interrupt was disabled */
+                    CAN_CONTROLLERCONFIG_TXINT_EN_U32 | /* There is At least one interrupt HTH */
                     0U
                 )
     }
@@ -358,7 +439,8 @@ CONST(Can_ConfigType, CAN_CONST) Can_Config=
     #endif  /* (CAN_RXFIFO_ENABLE == STD_ON) */
     
     /* The index of the first HTH configured */
-    (Can_HwHandleType)CAN_MAXMBCOUNT_PB};
+    (Can_HwHandleType)2U
+};
  
 /*==================================================================================================
 *                                      GLOBAL CONSTANTS

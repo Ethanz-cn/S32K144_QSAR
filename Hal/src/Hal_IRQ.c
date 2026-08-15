@@ -36,6 +36,11 @@ void Hal_IRQ_Enable(void)
     NVIC_SetPriority(LPIT0_Ch0_IRQn, NVIC_EncodePriority_With_Group0(5,0));
     NVIC_EnableIRQ(LPIT0_Ch0_IRQn);
 
+    NVIC_SetPriority(CAN0_ORed_0_15_MB_IRQn, NVIC_EncodePriority_With_Group0(5,0));
+    NVIC_EnableIRQ(CAN0_ORed_0_15_MB_IRQn);
+    NVIC_SetPriority(CAN0_ORed_16_31_MB_IRQn, NVIC_EncodePriority_With_Group0(5,0));
+    NVIC_EnableIRQ(CAN0_ORed_16_31_MB_IRQn);
+
 }
 
 uint8_t NVIC_EncodePriority_With_Group0(uint8_t prio, uint8_t sub_prio)
@@ -72,6 +77,16 @@ void FTM0_Ch2_Ch3_IRQHandler(void)
 void LPIT0_Ch0_IRQHandler(void)
 {
     Gpt_LPit_ProcessCommonInterrupt(LPIT_0_CH_0);
+}
+
+void CAN0_ORed_0_15_MB_IRQHandler(void)
+{
+    Can_IsrFCA_MB_00_15();
+}
+
+void CAN0_ORed_16_31_MB_IRQHandler(void)
+{
+    Can_IsrFCA_MB_16_31();
 }
 
 void Gpt_Notification(void)

@@ -210,6 +210,23 @@ void Hal_Spi_test(void)
     Spi_SyncTransmit(SpiConf_SpiSequence_SpiSequence_0);
 }
 
+void Hal_CanWrite_test(void)
+{
+    Can_PduType PduInfo;
+    Std_ReturnType result;
+    static uint8 Can_au8Sdu8bytes[8U] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x11U, 0x12U};
+
+    /*Fill the structure with the information to be transmitted*/
+    PduInfo.id = 0x123u;
+    PduInfo.swPduHandle = 0u;
+    PduInfo.length = 8u;
+    PduInfo.sdu = Can_au8Sdu8bytes;
+
+    Can_au8Sdu8bytes[0]++;
+
+    result = Can_Write(CanHardwareObject_2, &PduInfo);
+}
+
 void Hal_test(void)
 {
     static uint8_t Led_state[4];
@@ -226,6 +243,7 @@ void Hal_test(void)
     Hal_Pwm(Pwm_3, 20000, Pwm_duty[3]);
     Hal_Icu_get_duty_period();
     // Hal_Spi_test();
+    Hal_CanWrite_test();
 }
 
 // void Hal_Adc_SW(void)
