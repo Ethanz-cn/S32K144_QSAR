@@ -72,8 +72,7 @@ add_subdirectory(${ROOT_DIR}/Common Common_out)
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
 add_subdirectory(${ROOT_DIR}/Rtos Rtos_out)
-add_subdirectory(${ROOT_DIR}/Hal Hal_out)
-add_subdirectory(${ROOT_DIR}/Cal Cal_out)
+add_subdirectory(${ROOT_DIR}/Middleware Middleware_out)
 add_subdirectory(${ROOT_DIR}/App App_out)
 
 include_directories(
@@ -84,10 +83,9 @@ set(all_module_libs
     App_lib
 
     -Wl,--whole-archive
-    Cal_lib
+    Middleware_lib
     -Wl,--no-whole-archive
-
-    Hal_lib
+    
     Rtos_lib
 
     -Wl,--whole-archive

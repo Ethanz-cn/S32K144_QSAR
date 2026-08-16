@@ -11,11 +11,6 @@
 
  /* Includes ------------------------------------------------------------------*/
 #include "app_task.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "Hal.h"
-#include "oled.h"
-#include "w25qxx.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */

@@ -13,6 +13,9 @@
 #define APP_TASK_H
 
 #include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "api.h"
 
 void RTOS_CyclicTask_1ms(void *argument);
 void RTOS_CyclicTask_5ms(void *argument);
