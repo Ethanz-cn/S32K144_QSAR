@@ -9,11 +9,7 @@
  *-----------------------------------------------------------------------------
  */
 
-#include "typedefs.h"
-#include "Mcu.h"
-#include "Can.h"
-#include "CanIf_Cbk.h"
-#include "CanIf_Types.h"
+#include "Manual_CanIf.h"
 
 /*CanIf callback function implementation, just to avoid compiler errors
 in reality this function is already implemented in CanIf layer*/
@@ -46,4 +42,18 @@ void CanIf_RxIndication(const Can_HwType* Mailbox, const PduInfoType* PduInfoPtr
     (void)Mailbox;
     /*the received message is store in PduInfoPtr->SduDataPtr*/
     (void)PduInfoPtr;
+}
+
+void CanIf_transmit(void)
+{
+    Can_PduType PduInfo;
+    uint8 Can_bytes[8U] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x11U, 0x12U};
+
+    /*Fill the structure with the information to be transmitted*/
+    PduInfo.id = 0x123u;
+    PduInfo.swPduHandle = 0u;
+    PduInfo.length = 8u;
+    PduInfo.sdu = Can_bytes;
+
+    Can_Write(CanHardwareObject_2, &PduInfo);
 }

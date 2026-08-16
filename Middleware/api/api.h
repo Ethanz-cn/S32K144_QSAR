@@ -18,5 +18,6 @@
 #include "Hal_IRQ.h"
 #include "oled.h"
 #include "w25qxx.h"
+#include "Flex_Can.h"
 
 #endif
