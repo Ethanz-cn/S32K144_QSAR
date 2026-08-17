@@ -11,6 +11,37 @@
 
 #include "Manual_CanIf.h"
 
+#define CANIF_RX_QUEUE_NUM     4U
+#define CANIF_RX_DATA_MAX      8U
+
+typedef struct
+{
+    Can_IdType          canId;
+    uint8               data[CANIF_RX_DATA_MAX];
+    PduLengthType       len;
+} CanIfRxItemType;
+
+static CanIfRxItemType gRxBuf[CANIF_RX_QUEUE_NUM];
+static uint8 gWrIdx = 0U; 
+static uint8 gRdIdx = 0U; 
+
+void CanIf_RxQueueInit(void)
+{
+    gWrIdx = 0U;
+    gRdIdx = 0U;
+    (void)memset(gRxBuf, 0, sizeof(gRxBuf));
+}
+
+static inline boolean CanIf_IsQueueFull(void)
+{
+    uint8 nextWr = gWrIdx + 1U;
+    if(nextWr >= CANIF_RX_QUEUE_NUM)
+    {
+        nextWr = 0U;
+    }
+    return (nextWr == gRdIdx);
+}
+
 /*CanIf callback function implementation, just to avoid compiler errors
 in reality this function is already implemented in CanIf layer*/
 void CanIf_ControllerBusOff(uint8 ControllerId)
@@ -39,9 +70,51 @@ this function is called by the CAN interrupt.
 In reality this function is already implemented in CanIf layer*/
 void CanIf_RxIndication(const Can_HwType* Mailbox, const PduInfoType* PduInfoPtr )
 {
-    (void)Mailbox;
-    /*the received message is store in PduInfoPtr->SduDataPtr*/
-    (void)PduInfoPtr;
+    if((NULL_PTR == Mailbox) || (NULL_PTR == PduInfoPtr) || (NULL_PTR == PduInfoPtr->SduDataPtr))
+    {
+        return;
+    }
+
+    if(CanIf_IsQueueFull() == TRUE)
+    {
+        return;
+    }
+
+    CanIfRxItemType* pItem = &gRxBuf[gWrIdx];
+    pItem->canId = Mailbox->CanId;
+    pItem->len = PduInfoPtr->SduLength;
+    (void)memcpy(pItem->data, PduInfoPtr->SduDataPtr, pItem->len);
+
+    gWrIdx ++;
+    if(gWrIdx >= CANIF_RX_QUEUE_NUM)
+    {
+        gWrIdx = 0U;
+    }
+}
+
+boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len)
+{
+    if((canId == NULL_PTR) || (data == NULL_PTR) || (len == NULL_PTR))
+    {
+        return FALSE;
+    }
+
+    if(gWrIdx == gRdIdx)
+    {
+        return FALSE;
+    }
+
+    CanIfRxItemType* pItem = &gRxBuf[gRdIdx];
+    *canId = pItem->canId;
+    *len = pItem->len;
+    (void)memcpy(data, pItem->data, pItem->len);
+
+    gRdIdx ++;
+    if(gRdIdx >= CANIF_RX_QUEUE_NUM)
+    {
+        gRdIdx = 0U;
+    }
+    return TRUE;
 }
 
 void CanIf_transmit(void)

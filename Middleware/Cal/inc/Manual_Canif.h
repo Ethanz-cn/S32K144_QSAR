@@ -18,6 +18,8 @@
 #include "CanIf_Cbk.h"
 #include "CanIf_Types.h"
 
+void CanIf_RxQueueInit(void);
+boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len);
 void CanIf_transmit(void);
 
 

@@ -161,9 +161,13 @@ void RTOS_CyclicTask_1ms(void *argument)
 
 void RTOS_CyclicTask_5ms(void *argument)
 {
-
+    Flex_CanRxQueueInit();
     for(;;)
     {
+        while(Flex_CanGetRxFrame() == TRUE)
+        {
+          //
+        }
         g_5ms_cnt++;
         osDelay(5);
     }
@@ -172,7 +176,6 @@ void RTOS_CyclicTask_5ms(void *argument)
 
 void RTOS_CyclicTask_10ms(void *argument)
 {
-
     for(;;)
     {
         Hal_test();

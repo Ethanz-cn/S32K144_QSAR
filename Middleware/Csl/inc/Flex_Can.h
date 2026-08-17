@@ -14,6 +14,8 @@
 
 #include "typedefs.h"
 
+void Flex_CanRxQueueInit(void);
 void Flex_CanTransmit(void);
+boolean Flex_CanGetRxFrame(void);
 
 #endif
