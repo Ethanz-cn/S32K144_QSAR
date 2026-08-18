@@ -20,6 +20,8 @@
 #include "Pwm.h"
 #include "Icu.h"
 #include "Gpt.h"
+#include "Spi.h"
+#include "Can.h"
 
 Adc_CalibrationStatusType AdcCalibStatus;
 Adc_ValueGroupType adc_buf[2];
@@ -45,6 +47,7 @@ void Hal_Init(void)
     /*Peripherals init*/
     Port_Init(&Port_Config);
     I2c_Init(&I2c_Config);
+    Spi_Init(&Spi_Config);
 
     Adc_Init(&Adc_Config);
     Adc_Calibrate(ADC_UNIT_0, &AdcCalibStatus);
@@ -66,6 +69,10 @@ void Hal_Init(void)
     Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 400000u);
     /*Enable notifications, Gpt_TimeoutCallback will be called on each timeout*/
     Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
+
+    Can_Init(&Can_Config);
+    Can_SetControllerMode(CanConf_CanController_CanController_0, CAN_CS_STARTED);
+
 }
 
 void Hal_Key(void)
@@ -190,6 +197,35 @@ void Hal_Icu_get_duty_period(void)
     }
 }
 
+void Hal_Spi_test(void)
+{
+    static Spi_DataBufferType TxBuffer[4];
+    static Spi_DataBufferType RxBuffer[4];
+
+    TxBuffer[0] = 0xAA;
+    TxBuffer[1] = 0xAA;
+    TxBuffer[2] = 0xAA;
+    TxBuffer[3] = 0xAA;
+    Spi_SetupEB(SpiConf_SpiChannel_SpiChannel_0, TxBuffer, RxBuffer, 4);
+    Spi_SyncTransmit(SpiConf_SpiSequence_SpiSequence_0);
+}
+
+void Hal_CanWrite_test(void)
+{
+    Can_PduType PduInfo;
+    Std_ReturnType result;
+    static uint8 Can_au8Sdu8bytes[8U] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x11U, 0x12U};
+
+    /*Fill the structure with the information to be transmitted*/
+    PduInfo.id = 0x123u;
+    PduInfo.swPduHandle = 0u;
+    PduInfo.length = 8u;
+    PduInfo.sdu = Can_au8Sdu8bytes;
+
+    Can_au8Sdu8bytes[0]++;
+
+    result = Can_Write(CanHardwareObject_2, &PduInfo);
+}
 
 void Hal_test(void)
 {
@@ -206,6 +242,8 @@ void Hal_test(void)
     Hal_Pwm(Pwm_2, 20000, Pwm_duty[2]);
     Hal_Pwm(Pwm_3, 20000, Pwm_duty[3]);
     Hal_Icu_get_duty_period();
+    // Hal_Spi_test();
+    // Hal_CanWrite_test();
 }
 
 // void Hal_Adc_SW(void)

@@ -11,10 +11,6 @@
 
  /* Includes ------------------------------------------------------------------*/
 #include "app_task.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "Hal.h"
-#include "oled.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -165,9 +161,13 @@ void RTOS_CyclicTask_1ms(void *argument)
 
 void RTOS_CyclicTask_5ms(void *argument)
 {
-
+    Flex_CanRxQueueInit();
     for(;;)
     {
+        while(Flex_CanGetRxFrame() == TRUE)
+        {
+          //
+        }
         g_5ms_cnt++;
         osDelay(5);
     }
@@ -176,10 +176,10 @@ void RTOS_CyclicTask_5ms(void *argument)
 
 void RTOS_CyclicTask_10ms(void *argument)
 {
-
     for(;;)
     {
         Hal_test();
+        Flex_CanTransmit();
         g_10ms_cnt++;
         osDelay(10);
     }
@@ -192,7 +192,11 @@ void RTOS_OLEDTask_50ms(void *argument)
     oled_init();
     osDelay(50);
     oled_show_string(0,0,(uint8_t*)"S32K144_QSAR",16,0);
-    oled_show_string(0,4,(uint8_t*)"Communicating...",16,0);
+    oled_show_string(0,3,(uint8_t*)"Communicating...",16,0);
+    if (W25QXX_ReadID() == W25Q64)
+    {
+      oled_show_string(0,6,(uint8_t*)"W25Q64 used",16,0);
+    }
     
     for(;;)
     {

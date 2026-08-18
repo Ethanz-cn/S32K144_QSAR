@@ -71,8 +71,8 @@ ENDMACRO()
 add_subdirectory(${ROOT_DIR}/Common Common_out)
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
-add_subdirectory(${ROOT_DIR}/RTOS RTOS_out)
-add_subdirectory(${ROOT_DIR}/HAL HAL_out)
+add_subdirectory(${ROOT_DIR}/Rtos Rtos_out)
+add_subdirectory(${ROOT_DIR}/Middleware Middleware_out)
 add_subdirectory(${ROOT_DIR}/App App_out)
 
 include_directories(
@@ -81,12 +81,17 @@ include_directories(
 # ===================== dependency is established layer by layer from the top to bottom =====================
 set(all_module_libs
     App_lib
-    HAL_lib
+
     -Wl,--whole-archive
-    RTOS_lib
+    Middleware_lib
+    -Wl,--no-whole-archive
+    
+    Rtos_lib
+
     -Wl,--whole-archive
     Mcal_lib
     -Wl,--no-whole-archive
+
     Platform_lib
 )
 # =====================  generate the final elf target =====================

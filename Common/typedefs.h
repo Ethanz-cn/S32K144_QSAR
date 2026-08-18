@@ -22,6 +22,23 @@
 #define _TYPEDEFS_H_
 
 #include <stdint.h>
+
+typedef unsigned char boolean;
+
+#ifndef TRUE
+    /** 
+    * @brief Boolean true value
+    * @implements TRUE_FALSE_enumeration
+    */
+    #define TRUE 1
+#endif
+#ifndef FALSE
+    /** 
+    * @brief Boolean false value
+    * @implements TRUE_FALSE_enumeration
+    */
+    #define FALSE 0
+#endif
     // #define SWCRTE_STD_ON   1U
 	// #define SWCRTE_STD_OFF  0U
     // #define SWCRTE_TRUE   1U

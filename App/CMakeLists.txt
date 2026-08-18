@@ -10,7 +10,7 @@ set(APP_HEADER_DIRS ${APP_DIRS} PARENT_SCOPE)
 add_library(App_lib STATIC ${APP_SRCS})
 target_include_directories(App_lib PRIVATE
     ${APP_DIRS}
-    ${HAL_HEADER_DIRS}
+    ${MIDDLEWARE_HEADER_DIRS}
     ${RTOS_HEADER_DIRS}
     ${COMMON_HEADER_DIRS}
 )

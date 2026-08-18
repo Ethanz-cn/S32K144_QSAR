@@ -17,13 +17,13 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 
 This layered software architecture runs on the S32K144 microcontroller. All modules adopt a one-way downward dependency to decouple the software logic from the underlying hardware.
 
-1. **Application** implements business logic, relying on the **Communication Service Layer**, **Hardware Abstarction Layer** and **RTOS**.
+1. **Application** implements business logic, relying on **Middleware** and **RTOS**. **Middleware** encapsulates **Communication Service Layer**, **Communication Abstraction Layer** and **Hardware Abstraction Layer** with unified public APIs.
 
-2. The **Communication Service Layer** calls the **Communication Abstarction Layer** to handle communication-related logic.
+2. Within **Middleware**, **Communication Service Layer** invokes **Communication Abstraction Layer** for communication logic processing.
 
-3. The **Communication Abstarction Layer** and **Hardware Abstarction Layer** both depend on the lowest **MCAL** driver module to access peripheral hardware.
+3. **Communication Abstraction Layer** and **Hardware Abstraction Layer** depend on low‑level **MCAL** drivers to access peripheral hardware.
 
-4. **RTOS** obtains the system clock from the **Hardware Abstarction Layer** to implement task scheduling.
+4. **RTOS** obtains the system clock from the **MCAL** to implement task scheduling.
 
 ![alt text](Documents/QSAR.png)
 
@@ -33,20 +33,21 @@ Project file structure is corresponding to the software architecture.
 
 ```
  S32K144_QSAR/ #Root 
- ├──App/ #Application 
-     └──CMakeLists.txt 
- ├──Cal/ #Communication Abstarction Layer 
+ ├──App/ #Application Layer
      └──CMakeLists.txt 
  ├──Common/ #Common header files
      └──*.h 
      └──CMakeLists.txt  
- ├──Csl/ #Communication Service Layer 
-     └──CMakeLists.txt 
- ├──Hal/ #Hardware Abstarction Layer 
-     └──CMakeLists.txt 
- ├──Mcal/ #Microcontroller Abstarction Layer
+ ├──Mcal/ #Microcontroller Abstraction Layer
      └──Mcal_Cfg/ #EB Tresos raw configuration files (*.xdm) & auto-generated MCAL code output 
      └──Mcal_Modules/ #Original MCAL source, which is not provided in the remote repository 
+     └──Stub_SchM.c #AUTOSAR SchM stub for MCAL compile
+     └──CMakeLists.txt 
+ ├──Middleware/Intermediate Layer between App and low‑level MCAL drivers
+     └──api/ #Public application‑oriented header files
+     └──Cal/ #Communication Abstraction Layer
+     └──Csl/ #Communication Service Layer
+     └──Hal/ #Hardware Abstraction Layer
      └──CMakeLists.txt 
  ├──Platform/ #Platform files provided from S32DS 
      └──devices/ 
@@ -71,6 +72,7 @@ Project file structure is corresponding to the software architecture.
 Two compilation manners are provided in this project: the primary **CMake & Ninja** build system and a legacy  **Makefile build**  solution.
 
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` or `clean&build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
+Each software module is compiled separately and packaged into static library `.a` files. Compiled artifacts are output to module‑specific `*_out` folders. All static libraries are further linked to generate final firmware outputs: `.elf`, `.hex`, `.s19` and `.map`.
 
 The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 
