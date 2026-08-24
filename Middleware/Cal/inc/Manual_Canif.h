@@ -21,7 +21,7 @@
 void CanIf_RxQueueInit(void);
 boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len);
 Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengthType len);
-void CanIf_transmit(void);
+void CanIf_Transmit(void);
 
 
 #endif

@@ -44,7 +44,7 @@ volatile uint32_t g_oled_50ms_cnt;
 
 /* Definitions for CyclicTask_1ms */
 osThreadId_t CyclicTask_1msHandle;
-uint32_t RTOS_CyclicTaskBuffer[ 128 ];
+uint32_t RTOS_CyclicTaskBuffer[ 512 ];
 osStaticThreadDef_t RTOS_CyclicTaskControlBlock;
 const osThreadAttr_t CyclicTask_1ms_attributes = {
   .name = "CyclicTask_1ms",
@@ -56,7 +56,7 @@ const osThreadAttr_t CyclicTask_1ms_attributes = {
 };
 /* Definitions for CyclicTask_5ms */
 osThreadId_t CyclicTask_5msHandle;
-uint32_t CyclicTask_5msBuffer[ 128 ];
+uint32_t CyclicTask_5msBuffer[ 512 ];
 osStaticThreadDef_t CyclicTask_5msControlBlock;
 const osThreadAttr_t CyclicTask_5ms_attributes = {
   .name = "CyclicTask_5ms",
@@ -68,7 +68,7 @@ const osThreadAttr_t CyclicTask_5ms_attributes = {
 };
 /* Definitions for CyclicTask_10ms */
 osThreadId_t CyclicTask_10msHandle;
-uint32_t CyclicTask_10msBuffer[ 128 ];
+uint32_t CyclicTask_10msBuffer[ 512 ];
 osStaticThreadDef_t CyclicTask_10msControlBlock;
 const osThreadAttr_t CyclicTask_10ms_attributes = {
   .name = "CyclicTask_10ms",
@@ -80,7 +80,7 @@ const osThreadAttr_t CyclicTask_10ms_attributes = {
 };
 /* Definitions for OLEDTask_50ms */
 osThreadId_t OLEDTask_50msHandle;
-uint32_t OLEDTask_50msBuffer[ 1024 ];
+uint32_t OLEDTask_50msBuffer[ 512 ];
 osStaticThreadDef_t OLEDTask_50msControlBlock;
 const osThreadAttr_t OLEDTask_50ms_attributes = {
   .name = "OLEDTask_50ms",
@@ -174,7 +174,7 @@ void RTOS_CyclicTask_5ms(void *argument)
 
 void RTOS_CyclicTask_10ms(void *argument)
 {
-    
+
     for(;;)
     {
         Hal_test();

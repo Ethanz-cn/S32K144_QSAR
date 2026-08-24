@@ -131,10 +131,10 @@ Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengt
     pduInfo.length = len;
     pduInfo.sdu = (uint8*)data;
 
-    return Can_Write(CanHardwareObject_3, &pduInfo);
+    return Can_Write(CanHardwareObject_Tx_Uds, &pduInfo);
 }
 
-void CanIf_transmit(void)
+void CanIf_Transmit(void)
 {
     Can_PduType PduInfo;
     uint8 Can_bytes[8U] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x11U, 0x12U};
@@ -145,5 +145,5 @@ void CanIf_transmit(void)
     PduInfo.length = 8u;
     PduInfo.sdu = Can_bytes;
 
-    Can_Write(CanHardwareObject_2, &PduInfo);
+    Can_Write(CanHardwareObject_Tx, &PduInfo);
 }

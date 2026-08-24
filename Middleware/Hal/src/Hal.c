@@ -224,7 +224,7 @@ void Hal_CanWrite_test(void)
 
     Can_au8Sdu8bytes[0]++;
 
-    result = Can_Write(CanHardwareObject_2, &PduInfo);
+    result = Can_Write(CanHardwareObject_Tx, &PduInfo);
 }
 
 void Hal_test(void)
