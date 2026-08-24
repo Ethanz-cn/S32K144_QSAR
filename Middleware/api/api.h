@@ -19,5 +19,7 @@
 #include "oled.h"
 #include "w25qxx.h"
 #include "Flex_Can.h"
+#include "CanTp.h"
+#include "Uds.h"
 
 #endif

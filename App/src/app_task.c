@@ -150,7 +150,7 @@ void MX_FREERTOS_Init(void) {
 
 void RTOS_CyclicTask_1ms(void *argument)
 {
-    
+
     for(;;)
     {
         g_1ms_cnt++;
@@ -162,12 +162,10 @@ void RTOS_CyclicTask_1ms(void *argument)
 void RTOS_CyclicTask_5ms(void *argument)
 {
     Flex_CanRxQueueInit();
+    Uds_Init();
     for(;;)
     {
-        while(Flex_CanGetRxFrame() == TRUE)
-        {
-          //
-        }
+        Uds_MainFunction();
         g_5ms_cnt++;
         osDelay(5);
     }
@@ -176,6 +174,7 @@ void RTOS_CyclicTask_5ms(void *argument)
 
 void RTOS_CyclicTask_10ms(void *argument)
 {
+    
     for(;;)
     {
         Hal_test();

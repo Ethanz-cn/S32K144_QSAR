@@ -117,6 +117,23 @@ boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len)
     return TRUE;
 }
 
+Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengthType len)
+{
+    Can_PduType pduInfo;
+
+    if((data == NULL_PTR) || (len > 8U))
+    {
+        return E_NOT_OK;
+    }
+
+    pduInfo.id = canId;
+    pduInfo.swPduHandle = 0U;
+    pduInfo.length = len;
+    pduInfo.sdu = (uint8*)data;
+
+    return Can_Write(CanHardwareObject_3, &pduInfo);
+}
+
 void CanIf_transmit(void)
 {
     Can_PduType PduInfo;

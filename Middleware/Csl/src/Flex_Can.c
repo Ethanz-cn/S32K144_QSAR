@@ -20,8 +20,8 @@ void Flex_CanRxQueueInit(void)
 void Flex_CanTransmit(void)
 {
     CanIf_transmit();
-
 }
+
 boolean Flex_CanGetRxFrame(void)
 {
     boolean result = FALSE;
