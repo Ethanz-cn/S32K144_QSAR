@@ -74,6 +74,9 @@ void CanTp_RxIndication(const uint8* data, uint16 length);
 /* Transmit confirmation callback from CanIf/CAN interrupt. */
 void CanTp_TxConfirmation(PduIdType pduId);
 
+/* Abort the current TX transaction before accepting a new diagnostic request. */
+void CanTp_AbortTransmission(void);
+
 /* Set callbacks */
 void CanTp_SetTxConfirmationCb(CanTp_TxConfirmationCb cb);
 void CanTp_SetRxIndicationCb(CanTp_RxIndicationCb cb);

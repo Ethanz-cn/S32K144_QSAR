@@ -153,6 +153,12 @@ void CanTp_Reset(void)
     gCanTp.state = CAN_TP_STATE_IDLE;
 }
 
+void CanTp_AbortTransmission(void)
+{
+    (void)memset(&gCanTp.tx, 0, sizeof(gCanTp.tx));
+    gCanTp.state = CAN_TP_STATE_IDLE;
+}
+
 CanTp_StateType CanTp_GetState(void)
 {
     return gCanTp.state;

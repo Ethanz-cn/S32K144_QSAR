@@ -326,6 +326,7 @@ void Uds_RxIndication(PduIdType pduId, const uint8* data, uint16 length)
     gCurrentService = data[0U];
     gNewRequest = TRUE;
     gResponseFinished = FALSE;
+    CanTp_AbortTransmission();
     Uds_StartP2sTimer();
 
     service = Uds_FindService(data[0U]);
