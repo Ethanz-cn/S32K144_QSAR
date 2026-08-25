@@ -12,7 +12,7 @@
 #include "Uds.h"
 #include "CanTp.h"
 
-#define UDS_SERVICE_TABLE_SIZE 1U
+#define UDS_SERVICE_TABLE_SIZE 2U
 #define UDS_SUBFUNCTION_MASK   0x7FU
 #define UDS_SUPPRESS_RESPONSE  0x80U
 
@@ -29,16 +29,79 @@ typedef struct
 } Uds_ServiceTableType;
 
 static uint8 gSession = UDS_SESSION_DEFAULT;
-static uint32 gSessionTimerMs;
+static uint32 gP2sTimerMs;
+static uint32 gP3sTimerMs;
 static uint8 gCurrentService;
 static boolean gNewRequest;
 static boolean gResponseFinished;
 static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession);
+static void Uds_TxConfirmation(PduIdType pduId);
+
+static const uint8 gVinData[17U] =
+{
+    'S', '3', '2', 'K', '1', '4', '4', 'Q', 'S', 'A', 'R', '0', '0', '0', '0', '0', '1'
+};
 
 static void Uds_SendNegative(uint8 serviceId, uint8 responseCode)
 {
     uint8 response[3U] = {0x7FU, serviceId, responseCode};
     Uds_SendRsp(response, 3U);
+}
+
+static void Uds_StartP2sTimer(void)
+{
+    gP2sTimerMs = UDS_P2_SERVER_MAX_MS;
+}
+
+static void Uds_StopP2sTimer(void)
+{
+    gP2sTimerMs = 0U;
+}
+
+static void Uds_StartP3sTimer(void)
+{
+    if(gSession != UDS_SESSION_DEFAULT)
+    {
+        gP3sTimerMs = UDS_P3_SERVER_TIMEOUT_MS;
+    }
+    else
+    {
+        gP3sTimerMs = 0U;
+    }
+}
+
+static void Uds_StopP3sTimer(void)
+{
+    gP3sTimerMs = 0U;
+}
+
+static void Uds_P2sTimerCheck(void)
+{
+    if(gP2sTimerMs > UDS_MAIN_FUNCTION_PERIOD_MS)
+    {
+        gP2sTimerMs -= UDS_MAIN_FUNCTION_PERIOD_MS;
+    }
+    else if(gP2sTimerMs != 0U)
+    {
+        Uds_StopP2sTimer();
+        if(gResponseFinished == FALSE)
+        {
+            Uds_ServiceFinish();
+        }
+    }
+}
+
+static void Uds_P3sTimerCheck(void)
+{
+    if(gP3sTimerMs > UDS_MAIN_FUNCTION_PERIOD_MS)
+    {
+        gP3sTimerMs -= UDS_MAIN_FUNCTION_PERIOD_MS;
+    }
+    else if(gP3sTimerMs != 0U)
+    {
+        Uds_StopP3sTimer();
+        gSession = UDS_SESSION_DEFAULT;
+    }
 }
 
 static void Uds_SendSessionResponse(uint8 session)
@@ -80,11 +143,39 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
     }
 
     gSession = subFunction;
-    gSessionTimerMs = 0U;
     if((request[1U] & UDS_SUPPRESS_RESPONSE) == 0U)
     {
         Uds_SendSessionResponse(subFunction);
     }
+    else
+    {
+        Uds_ServiceFinish();
+    }
+}
+
+static void Uds_ProcessService22(const uint8* request, uint16 length)
+{
+    uint16 did;
+    uint8 response[20U];
+
+    if(length != 3U)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+        return;
+    }
+
+    did = (uint16)(((uint16)request[1U] << 8U) | request[2U]);
+    if(did != UDS_DID_VIN)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE);
+        return;
+    }
+
+    response[0U] = UDS_SERVICE_READ_DATA_BY_IDENTIFIER + 0x40U;
+    response[1U] = request[1U];
+    response[2U] = request[2U];
+    (void)memcpy(&response[3U], gVinData, sizeof(gVinData));
+    Uds_SendRsp(response, sizeof(response));
 }
 
 static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
@@ -94,6 +185,13 @@ static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
         TRUE,
         {UDS_SESSION_DEFAULT, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
         Uds_ProcessService10,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_READ_DATA_BY_IDENTIFIER,
+        TRUE,
+        {UDS_SESSION_DEFAULT, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
+        Uds_ProcessService22,
         NULL_PTR
     }
 };
@@ -152,30 +250,22 @@ static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession)
 void Uds_Init(void)
 {
     gSession = UDS_SESSION_DEFAULT;
-    gSessionTimerMs = 0U;
+    Uds_StopP2sTimer();
+    Uds_StopP3sTimer();
     gCurrentService = 0U;
     gNewRequest = FALSE;
     gResponseFinished = TRUE;
     CanTp_Init();
     CanTp_SetRxIndicationCb(Uds_RxIndication);
+    CanTp_SetTxConfirmationCb(Uds_TxConfirmation);
 }
 
 void Uds_MainFunction(void)
 {
     CanTp_MainFunction();
 
-    if(gSession != UDS_SESSION_DEFAULT)
-    {
-        if(gSessionTimerMs + UDS_MAIN_FUNCTION_PERIOD_MS < UDS_S3_SERVER_TIMEOUT_MS)
-        {
-            gSessionTimerMs += UDS_MAIN_FUNCTION_PERIOD_MS;
-        }
-        else
-        {
-            gSession = UDS_SESSION_DEFAULT;
-            gSessionTimerMs = 0U;
-        }
-    }
+    Uds_P2sTimerCheck();
+    Uds_P3sTimerCheck();
 }
 
 uint8 Uds_GetSession(void)
@@ -197,8 +287,14 @@ void Uds_SendRsp(const uint8* data, uint16 length)
         Uds_ServiceFinish();
         return;
     }
+}
 
-    Uds_ServiceFinish();
+static void Uds_TxConfirmation(PduIdType pduId)
+{
+    if(pduId == CAN_TP_TX_PDU_ID)
+    {
+        Uds_ServiceFinish();
+    }
 }
 
 void Uds_ServiceFinish(void)
@@ -206,7 +302,15 @@ void Uds_ServiceFinish(void)
     gCurrentService = 0U;
     gNewRequest = FALSE;
     gResponseFinished = TRUE;
-    gSessionTimerMs = 0U;
+    Uds_StopP2sTimer();
+    if(gSession == UDS_SESSION_DEFAULT)
+    {
+        Uds_StopP3sTimer();
+    }
+    else
+    {
+        Uds_StartP3sTimer();
+    }
 }
 
 void Uds_RxIndication(PduIdType pduId, const uint8* data, uint16 length)
@@ -222,7 +326,7 @@ void Uds_RxIndication(PduIdType pduId, const uint8* data, uint16 length)
     gCurrentService = data[0U];
     gNewRequest = TRUE;
     gResponseFinished = FALSE;
-    gSessionTimerMs = 0U;
+    Uds_StartP2sTimer();
 
     service = Uds_FindService(data[0U]);
     if(service == NULL_PTR)

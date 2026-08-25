@@ -29,8 +29,11 @@
 /* CanTP Configuration */
 #define CAN_TP_MAX_DATA_LEN     4095U  /* Maximum transport data length */
 #define CAN_TP_SF_DL_MAX        7U     /* Single Frame data length max */
-#define CAN_TP_BS                 0U   /* Block size (not used, flow control disabled) */
-#define CAN_TP_STMIN            0x00U  /* Separation time min (not used) */
+#define CAN_TP_BS                 0U   /* Unlimited CFs after one FC */
+#define CAN_TP_STMIN            0x00U  /* Minimum separation time */
+#define CAN_TP_FC_WAIT_LIMIT      3U   /* Maximum FC/WT frames accepted */
+#define CAN_TP_MAIN_FUNCTION_PERIOD_MS  5U
+#define CAN_TP_FC_TIMEOUT_MS         1000U
 
 /* CanTP PDU IDs (configured for UDS) */
 #define CAN_TP_TX_PDU_ID        0U     /* TX PDU ID index */
@@ -42,12 +45,14 @@
 typedef enum
 {
     CAN_TP_STATE_IDLE = 0U,
-    CAN_TP_STATE_SENDING_SF,
-    CAN_TP_STATE_SENDING_FF,
-    CAN_TP_STATE_SENDING_CF,
-    CAN_TP_STATE_RECEIVING_SF,
-    CAN_TP_STATE_RECEIVING_FF,
-    CAN_TP_STATE_RECEIVING_CF,
+    CAN_TP_STATE_TX_REQUEST_ACCEPTED,
+    CAN_TP_STATE_TX_WAITING_CONFIRMATION,
+    CAN_TP_STATE_TX_WAITING_FLOW_CONTROL,
+    CAN_TP_STATE_TX_SEND_CONSECUTIVE_FRAME,
+    CAN_TP_STATE_RX_REQUEST_ACCEPTED,
+    CAN_TP_STATE_RX_SEND_FLOW_CONTROL,
+    CAN_TP_STATE_RX_WAITING_FLOW_CONTROL_CONFIRMATION,
+    CAN_TP_STATE_RX_WAITING_CONSECUTIVE_FRAME,
 } CanTp_StateType;
 
 /* CanTP Callbacks */
@@ -65,6 +70,9 @@ Std_ReturnType CanTp_Send(PduIdType PduId, const uint8* data, uint16 length);
 
 /* Receive indication callback (from lower layer) */
 void CanTp_RxIndication(const uint8* data, uint16 length);
+
+/* Transmit confirmation callback from CanIf/CAN interrupt. */
+void CanTp_TxConfirmation(PduIdType pduId);
 
 /* Set callbacks */
 void CanTp_SetTxConfirmationCb(CanTp_TxConfirmationCb cb);

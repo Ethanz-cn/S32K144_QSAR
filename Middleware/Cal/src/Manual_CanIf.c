@@ -1,7 +1,7 @@
 /**
  *-----------------------------------------------------------------------------
  * Project: S32K144_QSAR Project
- * Module: CAL
+ * Module: Cal
  * FileName: Manual_CanIf.c
  * Author: Ethan_z
  * CreateDate: 2026-08-12 21:32:43
@@ -10,6 +10,7 @@
  */
 
 #include "Manual_CanIf.h"
+#include "CanTp.h"
 
 #define CANIF_RX_QUEUE_NUM     4U
 #define CANIF_RX_DATA_MAX      8U
@@ -62,7 +63,10 @@ this function is called by the CAN interrupt.
 In reality this function is already implemented in CanIf layer*/
 void CanIf_TxConfirmation( PduIdType CanTxPduId )
 {
-    (void)CanTxPduId;
+    if(CanTxPduId == Pdu_Tx_Uds)
+    {
+        CanTp_TxConfirmation(CAN_TP_TX_PDU_ID);
+    }
 }
 
 /*CanIf callback function implementation to set the flag when a message is received
@@ -127,7 +131,7 @@ Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengt
     }
 
     pduInfo.id = canId;
-    pduInfo.swPduHandle = 0U;
+    pduInfo.swPduHandle = Pdu_Tx_Uds;
     pduInfo.length = len;
     pduInfo.sdu = (uint8*)data;
 
@@ -141,7 +145,7 @@ void CanIf_Transmit(void)
 
     /*Fill the structure with the information to be transmitted*/
     PduInfo.id = 0x123u;
-    PduInfo.swPduHandle = 0u;
+    PduInfo.swPduHandle = Pdu_Tx;
     PduInfo.length = 8u;
     PduInfo.sdu = Can_bytes;
 

@@ -44,6 +44,7 @@ volatile uint32_t g_oled_50ms_cnt;
 
 /* Definitions for CyclicTask_1ms */
 osThreadId_t CyclicTask_1msHandle;
+__attribute__((section(".bss_sram_l")))
 uint32_t RTOS_CyclicTaskBuffer[ 512 ];
 osStaticThreadDef_t RTOS_CyclicTaskControlBlock;
 const osThreadAttr_t CyclicTask_1ms_attributes = {
@@ -56,6 +57,7 @@ const osThreadAttr_t CyclicTask_1ms_attributes = {
 };
 /* Definitions for CyclicTask_5ms */
 osThreadId_t CyclicTask_5msHandle;
+__attribute__((section(".bss_sram_l")))
 uint32_t CyclicTask_5msBuffer[ 512 ];
 osStaticThreadDef_t CyclicTask_5msControlBlock;
 const osThreadAttr_t CyclicTask_5ms_attributes = {
@@ -68,6 +70,7 @@ const osThreadAttr_t CyclicTask_5ms_attributes = {
 };
 /* Definitions for CyclicTask_10ms */
 osThreadId_t CyclicTask_10msHandle;
+__attribute__((section(".bss_sram_l")))
 uint32_t CyclicTask_10msBuffer[ 512 ];
 osStaticThreadDef_t CyclicTask_10msControlBlock;
 const osThreadAttr_t CyclicTask_10ms_attributes = {
@@ -80,6 +83,7 @@ const osThreadAttr_t CyclicTask_10ms_attributes = {
 };
 /* Definitions for OLEDTask_50ms */
 osThreadId_t OLEDTask_50msHandle;
+__attribute__((section(".bss_sram_l")))
 uint32_t OLEDTask_50msBuffer[ 512 ];
 osStaticThreadDef_t OLEDTask_50msControlBlock;
 const osThreadAttr_t OLEDTask_50ms_attributes = {
@@ -178,7 +182,7 @@ void RTOS_CyclicTask_10ms(void *argument)
     for(;;)
     {
         Hal_test();
-        Flex_CanTransmit();
+        // Flex_CanTransmit();
         g_10ms_cnt++;
         osDelay(10);
     }

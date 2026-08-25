@@ -15,6 +15,8 @@
 #include "typedefs.h"
 
 #define UDS_SERVICE_DIAGNOSTIC_SESSION_CONTROL       0x10U
+#define UDS_SERVICE_READ_DATA_BY_IDENTIFIER          0x22U
+#define UDS_DID_VIN                                  0xF190U
 
 #define UDS_SESSION_DEFAULT                          0x01U
 #define UDS_SESSION_PROGRAMMING                      0x02U
@@ -22,13 +24,15 @@
 
 #define UDS_P2_SERVER_MAX_MS                         50U
 #define UDS_P2_STAR_SERVER_MAX_10MS                  500U
-#define UDS_S3_SERVER_TIMEOUT_MS                     5000U
+#define UDS_P3_SERVER_TIMEOUT_MS                     5000U
+#define UDS_S3_SERVER_TIMEOUT_MS                     UDS_P3_SERVER_TIMEOUT_MS
 #define UDS_MAIN_FUNCTION_PERIOD_MS                  5U
 
 #define UDS_NEG_RESPONSE_SERVICE_NOT_SUPPORTED       0x11U
 #define UDS_NEG_RESPONSE_SUB_FUNCTION_NOT_SUPPORTED  0x12U
 #define UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH    0x13U
 #define UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR      0x24U
+#define UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE        0x31U
 
 void Uds_Init(void);
 void Uds_MainFunction(void);

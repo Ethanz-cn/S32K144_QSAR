@@ -18,6 +18,9 @@
 #include "CanIf_Cbk.h"
 #include "CanIf_Types.h"
 
+#define Pdu_Tx      0x100 
+#define Pdu_Tx_Uds  0x101 
+
 void CanIf_RxQueueInit(void);
 boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len);
 Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengthType len);

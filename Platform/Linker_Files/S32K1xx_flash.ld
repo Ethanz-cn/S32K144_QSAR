@@ -157,6 +157,13 @@ SECTIONS
   __CUSTOM_END = __CUSTOM_ROM + (__customSection_end__ - __customSection_start__);
 
   /* Uninitialized data section. */
+  .bss_sram_l :
+  {
+    . = ALIGN(4);
+    *(.bss_sram_l*);
+    . = ALIGN(4);
+  } > m_data
+
   .bss :
   {
     /* This is used by the startup in order to initialize the .bss section. */
