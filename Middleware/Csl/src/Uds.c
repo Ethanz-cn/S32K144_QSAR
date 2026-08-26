@@ -12,7 +12,9 @@
 #include "Uds.h"
 #include "CanTp.h"
 
-#define UDS_SERVICE_TABLE_SIZE 2U
+#define UDS_SERVICE_TABLE_SIZE 3U
+#define UDS_DID_TABLE_SIZE     4U
+#define UDS_DID_RESPONSE_MAX_LENGTH  64U
 #define UDS_SUBFUNCTION_MASK   0x7FU
 #define UDS_SUPPRESS_RESPONSE  0x80U
 
@@ -39,13 +41,58 @@ static void Uds_TxConfirmation(PduIdType pduId);
 
 static const uint8 gVinData[17U] =
 {
-    'S', '3', '2', 'K', '1', '4', '4', 'Q', 'S', 'A', 'R', '0', '0', '0', '0', '0', '1'
+    'S', '3', '2', 'K', '1', '4', '4', '-', 'Q', 'S', 'A', 'R', '-', '0', '0', '0', '1'
 };
+
+static const uint8 gHwData[4U] =
+{
+    'H', 'W', '0', '1'
+};
+
+typedef struct
+{
+    uint16 did;
+    uint16 dataLength;
+    const uint8* readData;
+    uint8* writeData;
+} Uds_DidTableType;
+
+static uint8 gEcuVersion[4U] = {'1', '.', '0', '0'};
+static uint8 gCalibrationData[16U] =
+{
+    0x00U, 0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x07U,
+    0x08U, 0x09U, 0x0AU, 0x0BU, 0x0CU, 0x0DU, 0x0EU, 0x0FU
+};
+
+static const Uds_DidTableType gDidTable[UDS_DID_TABLE_SIZE] =
+{
+    {UDS_DID_VIN, sizeof(gVinData), gVinData, NULL_PTR},
+    {UDS_DID_HARDWARE_VERSION, sizeof(gHwData), gHwData, NULL_PTR},
+    {UDS_DID_ECU_VERSION, sizeof(gEcuVersion), gEcuVersion, gEcuVersion},
+    {UDS_DID_CALIBRATION_DATA, sizeof(gCalibrationData), gCalibrationData, gCalibrationData}
+};
+
+static uint8 gUdsDidResponse[UDS_DID_RESPONSE_MAX_LENGTH];
 
 static void Uds_SendNegative(uint8 serviceId, uint8 responseCode)
 {
     uint8 response[3U] = {0x7FU, serviceId, responseCode};
     Uds_SendRsp(response, 3U);
+}
+
+static const Uds_DidTableType* Uds_FindDid(uint16 did)
+{
+    uint8 index;
+
+    for(index = 0U; index < UDS_DID_TABLE_SIZE; index++)
+    {
+        if(gDidTable[index].did == did)
+        {
+            return &gDidTable[index];
+        }
+    }
+
+    return NULL_PTR;
 }
 
 static void Uds_StartP2sTimer(void)
@@ -156,7 +203,7 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
 static void Uds_ProcessService22(const uint8* request, uint16 length)
 {
     uint16 did;
-    uint8 response[20U];
+    const Uds_DidTableType* didEntry;
 
     if(length != 3U)
     {
@@ -165,17 +212,54 @@ static void Uds_ProcessService22(const uint8* request, uint16 length)
     }
 
     did = (uint16)(((uint16)request[1U] << 8U) | request[2U]);
-    if(did != UDS_DID_VIN)
+    didEntry = Uds_FindDid(did);
+
+    if((didEntry == NULL_PTR) || (didEntry->readData == NULL_PTR))
     {
         Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE);
         return;
     }
 
-    response[0U] = UDS_SERVICE_READ_DATA_BY_IDENTIFIER + 0x40U;
-    response[1U] = request[1U];
-    response[2U] = request[2U];
-    (void)memcpy(&response[3U], gVinData, sizeof(gVinData));
-    Uds_SendRsp(response, sizeof(response));
+    gUdsDidResponse[0U] = UDS_SERVICE_READ_DATA_BY_IDENTIFIER + 0x40U;
+    gUdsDidResponse[1U] = request[1U];
+    gUdsDidResponse[2U] = request[2U];
+    if((didEntry->dataLength + 3U) > UDS_DID_RESPONSE_MAX_LENGTH)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_GENERAL_PROGRAMMING_FAILURE);
+        return;
+    }
+    (void)memcpy(&gUdsDidResponse[3U], didEntry->readData, didEntry->dataLength);
+    Uds_SendRsp(gUdsDidResponse, (uint16)(didEntry->dataLength + 3U));
+}
+
+static void Uds_ProcessService2E(const uint8* request, uint16 length)
+{
+    uint16 did;
+    uint16 dataLength;
+    const Uds_DidTableType* didEntry;
+
+    if(length < 4U)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+        return;
+    }
+
+    did = (uint16)(((uint16)request[1U] << 8U) | request[2U]);
+    dataLength = length - 3U;
+    didEntry = Uds_FindDid(did);
+
+    if((didEntry == NULL_PTR) || (didEntry->writeData == NULL_PTR) ||
+       (dataLength != didEntry->dataLength))
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE);
+        return;
+    }
+
+    (void)memcpy(didEntry->writeData, &request[3U], dataLength);
+    gUdsDidResponse[0U] = UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER + 0x40U;
+    gUdsDidResponse[1U] = request[1U];
+    gUdsDidResponse[2U] = request[2U];
+    Uds_SendRsp(gUdsDidResponse, 3U);
 }
 
 static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
@@ -192,6 +276,13 @@ static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
         TRUE,
         {UDS_SESSION_DEFAULT, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
         Uds_ProcessService22,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER,
+        TRUE,
+        {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
+        Uds_ProcessService2E,
         NULL_PTR
     }
 };

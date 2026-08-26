@@ -16,7 +16,11 @@
 
 #define UDS_SERVICE_DIAGNOSTIC_SESSION_CONTROL       0x10U
 #define UDS_SERVICE_READ_DATA_BY_IDENTIFIER          0x22U
+#define UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER         0x2EU
 #define UDS_DID_VIN                                  0xF190U
+#define UDS_DID_HARDWARE_VERSION                     0xF183U
+#define UDS_DID_ECU_VERSION                          0xF180U
+#define UDS_DID_CALIBRATION_DATA                     0xF182U
 
 #define UDS_SESSION_DEFAULT                          0x01U
 #define UDS_SESSION_PROGRAMMING                      0x02U
@@ -33,6 +37,7 @@
 #define UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH    0x13U
 #define UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR      0x24U
 #define UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE        0x31U
+#define UDS_NEG_RESPONSE_GENERAL_PROGRAMMING_FAILURE 0x72U
 
 void Uds_Init(void);
 void Uds_MainFunction(void);
