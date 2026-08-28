@@ -1,7 +1,7 @@
 /**
  *-----------------------------------------------------------------------------
  * Project: S32K144_QSAR Project
- * Module: CAL
+ * Module: Cal
  * FileName: Manual_CanIf.c
  * Author: Ethan_z
  * CreateDate: 2026-08-12 21:32:43
@@ -10,6 +10,7 @@
  */
 
 #include "Manual_CanIf.h"
+#include "CanTp.h"
 
 #define CANIF_RX_QUEUE_NUM     4U
 #define CANIF_RX_DATA_MAX      8U
@@ -62,7 +63,10 @@ this function is called by the CAN interrupt.
 In reality this function is already implemented in CanIf layer*/
 void CanIf_TxConfirmation( PduIdType CanTxPduId )
 {
-    (void)CanTxPduId;
+    if(CanTxPduId == Pdu_Tx_Uds)
+    {
+        CanTp_TxConfirmation(CAN_TP_TX_PDU_ID);
+    }
 }
 
 /*CanIf callback function implementation to set the flag when a message is received
@@ -117,16 +121,33 @@ boolean CanIf_GetRxFrame(Can_IdType* canId, uint8* data, PduLengthType* len)
     return TRUE;
 }
 
-void CanIf_transmit(void)
+Std_ReturnType CanIf_TransmitFrame(Can_IdType canId, const uint8* data, PduLengthType len)
+{
+    Can_PduType pduInfo;
+
+    if((data == NULL_PTR) || (len > 8U))
+    {
+        return E_NOT_OK;
+    }
+
+    pduInfo.id = canId;
+    pduInfo.swPduHandle = Pdu_Tx_Uds;
+    pduInfo.length = len;
+    pduInfo.sdu = (uint8*)data;
+
+    return Can_Write(CanHardwareObject_Tx_Uds, &pduInfo);
+}
+
+void CanIf_Transmit(void)
 {
     Can_PduType PduInfo;
     uint8 Can_bytes[8U] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x11U, 0x12U};
 
     /*Fill the structure with the information to be transmitted*/
     PduInfo.id = 0x123u;
-    PduInfo.swPduHandle = 0u;
+    PduInfo.swPduHandle = Pdu_Tx;
     PduInfo.length = 8u;
     PduInfo.sdu = Can_bytes;
 
-    Can_Write(CanHardwareObject_2, &PduInfo);
+    Can_Write(CanHardwareObject_Tx, &PduInfo);
 }

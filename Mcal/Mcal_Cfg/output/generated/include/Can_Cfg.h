@@ -193,10 +193,9 @@ extern "C"{
 * @details        Symbolic names for CanObjectId maintained for compatibility with old testcases/applications 
 *
 */
-#define CanHardwareObject_0  0U 
-#define CanHardwareObject_1  1U 
-#define CanHardwareObject_2  2U 
-#define CanHardwareObject_3  3U 
+#define CanHardwareObject_Rx_7e0  0U 
+#define CanHardwareObject_Tx_Uds  1U 
+#define CanHardwareObject_Tx  2U 
 /*
 * @brief          Lpdu callout name
 * @details        (CAN357_Conf) CanLPduReceiveCalloutFunction - This parameter sets the name of the LPDU callout.
@@ -335,7 +334,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 * @details        Maximum number of Message Buffers configured.
 *
 */
-#define CAN_MAXMBCOUNT_0 4U
+#define CAN_MAXMBCOUNT_0 3U
 
 
 /*
@@ -436,7 +435,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 * @details        Maximum number of MB Filters configured.
 *
 */
-#define CAN_MAXFILTERCOUNT_0 4U
+#define CAN_MAXFILTERCOUNT_0 3U
 
 /**
 * @brief          Maximum number of baudrate configured.
@@ -604,7 +603,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 /*
 @brief    Macro used to define the maximum of Can object IDs configured  .
 */
-#define CAN_MAX_OBJECT_ID ((uint32)4U)
+#define CAN_MAX_OBJECT_ID ((uint32)3U)
 
 #define CAN_CONTROLLER_REFERENCE_COUNTER 3
 
