@@ -182,7 +182,7 @@ void RTOS_CyclicTask_10ms(void *argument)
     for(;;)
     {
         Hal_test();
-        // Flex_CanTransmit();
+        Flex_CanTransmit();
         g_10ms_cnt++;
         osDelay(10);
     }

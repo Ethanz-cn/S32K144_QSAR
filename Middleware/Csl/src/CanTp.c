@@ -18,6 +18,24 @@
 #define CANTP_NUMBER_OF_SUBSTATES  9U
 #define CANTP_NUMBER_OF_FRAME_TYPES  4U
 
+static void CanTp_StateIdle(void);
+static void CanTp_StateTxTransmissionRequestAccepted(void);
+static void CanTp_StateTxWaitForTransmitConfirmation(void);
+static void CanTp_StateTxWaitForFlowControlFrame(void);
+static void CanTp_StateTxSendConsecutiveFrame(void);
+static void CanTp_StateRxReceptionRequestAccepted(void);
+static void CanTp_StateRxSendFlowControl(void);
+static void CanTp_StateRxWaitForFcTransmitConfirmation(void);
+static void CanTp_StateRxWaitForConsecutiveFrame(void);
+static void CanTp_CreateSingleFrame(uint8* frame);
+static void CanTp_CreateFirstFrame(uint8* frame);
+static void CanTp_CreateConsecutiveFrame(uint8* frame);
+static void CanTp_CreateFlowControlFrame(uint8* frame);
+static void CanTp_ProcessSingleFrame(const uint8* data, uint16 length);
+static void CanTp_ProcessFirstFrame(const uint8* data, uint16 length);
+static void CanTp_ProcessConsecutiveFrame(const uint8* data, uint16 length);
+static void CanTp_ProcessFlowControlFrame(const uint8* data, uint16 length);
+
 typedef enum
 {
     CAN_TP_FRAME_SINGLE = 0U,
@@ -26,10 +44,6 @@ typedef enum
     CAN_TP_FRAME_FLOW_CONTROL,
     CAN_TP_FRAME_INVALID
 } CanTp_FrameType;
-
-typedef void (*CanTp_StateFunctionType)(void);
-typedef void (*CanTp_ProcessFrameType)(const uint8* data, uint16 length);
-typedef void (*CanTp_CreateFrameType)(uint8* frame);
 
 typedef struct
 {
@@ -67,6 +81,39 @@ typedef struct
 } CanTp_ContextType;
 
 static CanTp_ContextType gCanTp;
+
+typedef void (*CanTp_StateFunctionType)(void);
+typedef void (*CanTp_ProcessFrameType)(const uint8* data, uint16 length);
+typedef void (*CanTp_CreateFrameType)(uint8* frame);
+
+static const CanTp_StateFunctionType CanTp_StateFunctions[CANTP_NUMBER_OF_SUBSTATES] =
+{
+    CanTp_StateIdle,
+    CanTp_StateTxTransmissionRequestAccepted,
+    CanTp_StateTxWaitForTransmitConfirmation,
+    CanTp_StateTxWaitForFlowControlFrame,
+    CanTp_StateTxSendConsecutiveFrame,
+    CanTp_StateRxReceptionRequestAccepted,
+    CanTp_StateRxSendFlowControl,
+    CanTp_StateRxWaitForFcTransmitConfirmation,
+    CanTp_StateRxWaitForConsecutiveFrame
+};
+
+static const CanTp_ProcessFrameType CanTp_ProcessFrame[CANTP_NUMBER_OF_FRAME_TYPES] =
+{
+    CanTp_ProcessSingleFrame,
+    CanTp_ProcessFirstFrame,
+    CanTp_ProcessConsecutiveFrame,
+    CanTp_ProcessFlowControlFrame
+};
+
+static const CanTp_CreateFrameType CanTp_CreateFrame[CANTP_NUMBER_OF_FRAME_TYPES] =
+{
+    CanTp_CreateSingleFrame,
+    CanTp_CreateFirstFrame,
+    CanTp_CreateConsecutiveFrame,
+    CanTp_CreateFlowControlFrame
+};
 
 static Std_ReturnType CanTp_SendFrame(const uint8* data, CanTp_FrameType frameType)
 {
@@ -109,14 +156,6 @@ static void CanTp_CreateFlowControlFrame(uint8* frame)
     frame[1U] = CAN_TP_BS;
     frame[2U] = CAN_TP_STMIN;
 }
-
-static const CanTp_CreateFrameType CanTp_CreateFrame[CANTP_NUMBER_OF_FRAME_TYPES] =
-{
-    CanTp_CreateSingleFrame,
-    CanTp_CreateFirstFrame,
-    CanTp_CreateConsecutiveFrame,
-    CanTp_CreateFlowControlFrame
-};
 
 static void CanTp_SendFlowControl(void)
 {
@@ -389,19 +428,6 @@ static void CanTp_StateRxWaitForConsecutiveFrame(void)
 {
 }
 
-static const CanTp_StateFunctionType CanTp_StateFunctions[CANTP_NUMBER_OF_SUBSTATES] =
-{
-    CanTp_StateIdle,
-    CanTp_StateTxTransmissionRequestAccepted,
-    CanTp_StateTxWaitForTransmitConfirmation,
-    CanTp_StateTxWaitForFlowControlFrame,
-    CanTp_StateTxSendConsecutiveFrame,
-    CanTp_StateRxReceptionRequestAccepted,
-    CanTp_StateRxSendFlowControl,
-    CanTp_StateRxWaitForFcTransmitConfirmation,
-    CanTp_StateRxWaitForConsecutiveFrame
-};
-
 static void CanTp_ProcessSingleFrame(const uint8* data, uint16 length)
 {
     uint16 messageLength = data[0U] & 0x0FU;
@@ -488,14 +514,6 @@ static void CanTp_ProcessFlowControlFrame(const uint8* data, uint16 length)
 {
     CanTp_ProcessFlowControl(data, length);
 }
-
-static const CanTp_ProcessFrameType CanTp_ProcessFrame[CANTP_NUMBER_OF_FRAME_TYPES] =
-{
-    CanTp_ProcessSingleFrame,
-    CanTp_ProcessFirstFrame,
-    CanTp_ProcessConsecutiveFrame,
-    CanTp_ProcessFlowControlFrame
-};
 
 void CanTp_RxIndication(const uint8* data, uint16 length)
 {
