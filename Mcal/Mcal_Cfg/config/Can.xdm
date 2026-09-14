@@ -386,6 +386,55 @@
                     </d:ctr>
                     <d:lst name="CanTTHardwareObjectTrigger" type="MAP"/>
                   </d:ctr>
+                  <d:ctr name="CanHardwareObject_Rx_1939" type="IDENTIFIABLE">
+                    <d:var name="CanFdPaddingValue" type="INTEGER" value="0">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanHandleType" type="ENUMERATION" value="FULL"/>
+                    <d:var name="CanIdType" type="ENUMERATION" value="MIXED"/>
+                    <d:var name="CanMBPrio" type="INTEGER" value="0">
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanObjectId" type="INTEGER" value="1"/>
+                    <d:var name="CanObjectType" type="ENUMERATION" 
+                           value="RECEIVE">
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanHardwareObjectUsesPolling" type="BOOLEAN" 
+                           value="false">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanTriggerTransmitEnable" type="BOOLEAN" 
+                           value="false">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:ref name="CanControllerRef" type="REFERENCE" 
+                           value="ASPath:/Can/Can/CanConfigSet/CanController_0"/>
+                    <d:ref name="CanMainFunctionRWPeriodRef" type="REFERENCE" >
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:ref>
+                    <d:ref name="CanRAMBlockRef" type="REFERENCE" >
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:ref>
+                    <d:var name="CanHwObjectCount" type="INTEGER" value="1">
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:ctr name="CanHwFilter" type="IDENTIFIABLE">
+                      <a:a name="ENABLE" value="true"/>
+                      <d:var name="CanHwFilterCode" type="INTEGER" value="0">
+                        <a:a name="IMPORTER_INFO" value="@DEF"/>
+                      </d:var>
+                      <d:var name="CanHwFilterMask" type="INTEGER" value="0">
+                        <a:a name="IMPORTER_INFO" value="@DEF"/>
+                      </d:var>
+                    </d:ctr>
+                    <d:lst name="CanTTHardwareObjectTrigger" type="MAP"/>
+                  </d:ctr>
                   <d:ctr name="CanHardwareObject_Tx_Uds" type="IDENTIFIABLE">
                     <d:var name="CanFdPaddingValue" type="INTEGER" value="0">
                       <a:a name="ENABLE" value="false"/>
@@ -398,7 +447,7 @@
                     <d:var name="CanMBPrio" type="INTEGER" value="0">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="CanObjectId" type="INTEGER" value="1"/>
+                    <d:var name="CanObjectId" type="INTEGER" value="2"/>
                     <d:var name="CanObjectType" type="ENUMERATION" 
                            value="TRANSMIT"/>
                     <d:var name="CanHardwareObjectUsesPolling" type="BOOLEAN" 
@@ -447,7 +496,59 @@
                     <d:var name="CanMBPrio" type="INTEGER" value="0">
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:var>
-                    <d:var name="CanObjectId" type="INTEGER" value="2"/>
+                    <d:var name="CanObjectId" type="INTEGER" value="3"/>
+                    <d:var name="CanObjectType" type="ENUMERATION" 
+                           value="TRANSMIT"/>
+                    <d:var name="CanHardwareObjectUsesPolling" type="BOOLEAN" 
+                           value="false">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanTriggerTransmitEnable" type="BOOLEAN" 
+                           value="false">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:ref name="CanControllerRef" type="REFERENCE" 
+                           value="ASPath:/Can/Can/CanConfigSet/CanController_0"/>
+                    <d:ref name="CanMainFunctionRWPeriodRef" type="REFERENCE" >
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:ref>
+                    <d:ref name="CanRAMBlockRef" type="REFERENCE" >
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:ref>
+                    <d:var name="CanHwObjectCount" type="INTEGER" value="1">
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:ctr name="CanHwFilter" type="IDENTIFIABLE">
+                      <a:a name="ENABLE" value="true"/>
+                      <d:var name="CanHwFilterCode" type="INTEGER" value="0">
+                        <a:a name="IMPORTER_INFO" value="@DEF"/>
+                      </d:var>
+                      <d:var name="CanHwFilterMask" type="INTEGER" value="0">
+                        <a:a name="IMPORTER_INFO" value="@DEF"/>
+                      </d:var>
+                    </d:ctr>
+                    <d:lst name="CanTTHardwareObjectTrigger" type="MAP"/>
+                  </d:ctr>
+                  <d:ctr name="CanHardwareObject_Tx_1939" type="IDENTIFIABLE">
+                    <d:var name="CanFdPaddingValue" type="INTEGER" value="0">
+                      <a:a name="ENABLE" value="false"/>
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanHandleType" type="ENUMERATION" value="FULL"/>
+                    <d:var name="CanIdType" type="ENUMERATION" value="MIXED"/>
+                    <d:var name="CanMBPrio" type="INTEGER" value="0">
+                      <a:a name="IMPORTER_INFO" value="@DEF"/>
+                    </d:var>
+                    <d:var name="CanObjectId" type="INTEGER" value="4">
+                      <a:a name="IMPORTER_INFO">
+                        <a:v>@DEF</a:v>
+                        <a:v>@CALC</a:v>
+                      </a:a>
+                    </d:var>
                     <d:var name="CanObjectType" type="ENUMERATION" 
                            value="TRANSMIT"/>
                     <d:var name="CanHardwareObjectUsesPolling" type="BOOLEAN" 
