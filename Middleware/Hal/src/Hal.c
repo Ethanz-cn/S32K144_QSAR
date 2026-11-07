@@ -72,6 +72,8 @@ void Hal_Init(void)
 
     Can_Init(&Can_Config);
     Can_SetControllerMode(CanConf_CanController_CanController_0, CAN_CS_STARTED);
+    /*CAN1 is dedicated to J1939 (250k, FlexCAN_B)*/
+    Can_SetControllerMode(CanConf_CanController_CanController_1, CAN_CS_STARTED);
 
 }
 

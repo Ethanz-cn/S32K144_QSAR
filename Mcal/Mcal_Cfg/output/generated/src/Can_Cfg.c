@@ -209,6 +209,28 @@ static CONST(CanStatic_ControllerBaudrateConfigType, CAN_CONST) ControllerBaudra
     }
 };
 
+/* Compiler_Warning: this warning due to behavior of compiler depend on configs. */
+static CONST(CanStatic_ControllerBaudrateConfigType, CAN_CONST) ControllerBaudrateCfgSet0_PC_1[CAN_CFGSET0_MAX_BAUDRATE_FC_B_1] = 
+{
+    /* Configuration for CanController ID1 == FlexCAN_B */
+    {
+        /* ===== Control Register - CTRL ===== */
+        (uint32)(
+                    /* CTRL[LPB] - Loop-back mode */
+                    ((uint32)0<< FLEXCAN_CTRL_LPB_SHIFT_U8) |
+                    /* CTRL[SMP] - Sampling mode */
+                    ((uint32)0<< FLEXCAN_CTRL_SMP_SHIFT_U8) |
+                    /* CTRL[BOFF_REC] - Bus off recovery */
+                    ((uint32)1<< FLEXCAN_CTRL_BOFFREC_SHIFT_U8) |
+                    /* CTRL[LBUF] - Lowest Buffer Transmitted First */
+                    ((uint32)1<< FLEXCAN_CTRL_LBUF_SHIFT_U8) |
+                    /* CTRL[LOM] - Listen only mode */
+                    ((uint32)0<< FLEXCAN_CTRL_LOM_SHIFT_U8)
+                    | FLEXCAN_CTRL_CLKSRC_MASK_U32
+                 ) 
+    }
+};
+
 
 /*==================================================================================================*/
 /**
@@ -250,6 +272,40 @@ static CONST(CanStatic_ControlerDescriptorType, CAN_CONST) ControlerDescriptors0
                     /* BusOff select by INTERRUPT */
                     0U
                  )
+    }, /* ControlerDescriptors CanController_0 end */
+
+    /* ControlerDescriptor of CanController_1 */
+    {
+        /* Can Controller Offset on chip: Can_A=offset 0, Can_B=offset 1, .. -u8ControllerOffset */
+        (uint8)FLEXCAN_B_OFFSET,
+        
+        /* pControllerBaudrateConfigsPtr - pControllerBaudrateConfigsPtr */
+        ControllerBaudrateCfgSet0_PC_1,
+        
+        #if ((CAN_ERROR_NOTIFICATION_ENABLE == STD_ON) && (CPU_BYTE_ORDER==HIGH_BYTE_FIRST))
+        /* Pointer to Error INTERRUPT notification function (ESR[ERR_INT]). - Can_ErrorNotification */
+        NULL_PTR,
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        /* Pointer to FD Error INTERRUPT notification function (ESR[ERRFAST_INT]). - Can_ErrorNotification */
+        NULL_PTR,
+        #endif
+        #elif(CPU_BYTE_ORDER==LOW_BYTE_FIRST) /* (CAN_ERROR_NOTIFICATION_ENABLE == STD_ON) */
+        /* Pointer to Error INTERRUPT notification function (ESR[ERR_INT]). */
+        NULL_PTR,
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        /* Pointer to FD Error INTERRUPT notification function (ESR[ERRFAST_INT]). - Can_ErrorNotification */
+        NULL_PTR,
+        #endif
+        #endif
+        
+        /* Maximum MBs supported for this controller. - u8NumberOfMB */
+        (uint8)16U,
+        
+        /* ===== Controller Options ===== */
+        (uint32)(
+                    /* BusOff select by INTERRUPT */
+                    0U
+                 )
     }
 };
 /*==================================================================================================*/
@@ -262,7 +318,7 @@ static CONST(CanStatic_ControlerDescriptorType, CAN_CONST) ControlerDescriptors0
 CONST(CanStatic_ConfigType, CAN_CONST) CanStatic_ConfigSet =
 {
     /* Number of CAN controllers configured -u8ControllersConfigured*/
-    (uint8) 1U,
+    (uint8) 2U,
     /* FlexCAN controller description - ControlerDescriptors*/
     ControlerDescriptors0_PC,
     /*Maximum Object IDs configured - u32CanMaxObjectId*/
