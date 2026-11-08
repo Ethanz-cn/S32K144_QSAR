@@ -13,7 +13,10 @@
 #include "CanTp.h"
 
 #define CANIF_RX_QUEUE_NUM     4U
+#define CANIF_J1939_QUEUE_NUM  8U
 #define CANIF_RX_DATA_MAX      8U
+/*Can driver reports extended frames with bit31 set (FLEXCAN_MBC_ID_IDE_U32)*/
+#define CANIF_EXT_ID_FLAG      0x80000000UL
 
 typedef struct
 {
@@ -23,14 +26,22 @@ typedef struct
 } CanIfRxItemType;
 
 static CanIfRxItemType gRxBuf[CANIF_RX_QUEUE_NUM];
-static uint8 gWrIdx = 0U; 
-static uint8 gRdIdx = 0U; 
+static uint8 gWrIdx = 0U;
+static uint8 gRdIdx = 0U;
+
+/*Separate queue for J1939 (CAN1), extended frames only*/
+static CanIfRxItemType gJ1939RxBuf[CANIF_J1939_QUEUE_NUM];
+static uint8 gJ1939WrIdx = 0U;
+static uint8 gJ1939RdIdx = 0U;
 
 void CanIf_RxQueueInit(void)
 {
     gWrIdx = 0U;
     gRdIdx = 0U;
     (void)memset(gRxBuf, 0, sizeof(gRxBuf));
+    gJ1939WrIdx = 0U;
+    gJ1939RdIdx = 0U;
+    (void)memset(gJ1939RxBuf, 0, sizeof(gJ1939RxBuf));
 }
 
 static inline boolean CanIf_IsQueueFull(void)
@@ -41,6 +52,16 @@ static inline boolean CanIf_IsQueueFull(void)
         nextWr = 0U;
     }
     return (nextWr == gRdIdx);
+}
+
+static inline boolean CanIf_IsJ1939QueueFull(void)
+{
+    uint8 nextWr = gJ1939WrIdx + 1U;
+    if(nextWr >= CANIF_J1939_QUEUE_NUM)
+    {
+        nextWr = 0U;
+    }
+    return (nextWr == gJ1939RdIdx);
 }
 
 /*CanIf callback function implementation, just to avoid compiler errors
@@ -67,6 +88,10 @@ void CanIf_TxConfirmation( PduIdType CanTxPduId )
     {
         CanTp_TxConfirmation(CAN_TP_TX_PDU_ID);
     }
+    else
+    {
+        /*Pdu_Tx_1939: Open-SAE-J1939 sends fire and forget, no confirmation needed*/
+    }
 }
 
 /*CanIf callback function implementation to set the flag when a message is received
@@ -74,25 +99,46 @@ this function is called by the CAN interrupt.
 In reality this function is already implemented in CanIf layer*/
 void CanIf_RxIndication(const Can_HwType* Mailbox, const PduInfoType* PduInfoPtr )
 {
+    CanIfRxItemType* pItem;
+    uint8* pWrIdx;
+    uint8 queueNum;
+
     if((NULL_PTR == Mailbox) || (NULL_PTR == PduInfoPtr) || (NULL_PTR == PduInfoPtr->SduDataPtr))
     {
         return;
     }
 
-    if(CanIf_IsQueueFull() == TRUE)
+    /*Route by frame format: extended (bit31 set) comes from CAN1 -> J1939 queue,
+    standard (UDS 0x7e0 from CAN0) -> original queue*/
+    if(((uint32)Mailbox->CanId & CANIF_EXT_ID_FLAG) != 0U)
     {
-        return;
+        if(CanIf_IsJ1939QueueFull() == TRUE)
+        {
+            return;
+        }
+        pItem = &gJ1939RxBuf[gJ1939WrIdx];
+        pWrIdx = &gJ1939WrIdx;
+        queueNum = CANIF_J1939_QUEUE_NUM;
+    }
+    else
+    {
+        if(CanIf_IsQueueFull() == TRUE)
+        {
+            return;
+        }
+        pItem = &gRxBuf[gWrIdx];
+        pWrIdx = &gWrIdx;
+        queueNum = CANIF_RX_QUEUE_NUM;
     }
 
-    CanIfRxItemType* pItem = &gRxBuf[gWrIdx];
     pItem->canId = Mailbox->CanId;
     pItem->len = PduInfoPtr->SduLength;
     (void)memcpy(pItem->data, PduInfoPtr->SduDataPtr, pItem->len);
 
-    gWrIdx ++;
-    if(gWrIdx >= CANIF_RX_QUEUE_NUM)
+    (*pWrIdx) ++;
+    if(*pWrIdx >= queueNum)
     {
-        gWrIdx = 0U;
+        *pWrIdx = 0U;
     }
 }
 
@@ -150,4 +196,47 @@ void CanIf_Transmit(void)
     PduInfo.sdu = Can_bytes;
 
     Can_Write(CanHardwareObject_Tx, &PduInfo);
+}
+
+boolean CanIf_GetJ1939Frame(Can_IdType* canId, uint8* data, PduLengthType* len)
+{
+    if((canId == NULL_PTR) || (data == NULL_PTR) || (len == NULL_PTR))
+    {
+        return FALSE;
+    }
+
+    if(gJ1939WrIdx == gJ1939RdIdx)
+    {
+        return FALSE;
+    }
+
+    CanIfRxItemType* pItem = &gJ1939RxBuf[gJ1939RdIdx];
+    *canId = pItem->canId;
+    *len = pItem->len;
+    (void)memcpy(data, pItem->data, pItem->len);
+
+    gJ1939RdIdx ++;
+    if(gJ1939RdIdx >= CANIF_J1939_QUEUE_NUM)
+    {
+        gJ1939RdIdx = 0U;
+    }
+    return TRUE;
+}
+
+Std_ReturnType CanIf_TransmitJ1939Frame(Can_IdType canId, const uint8* data, PduLengthType len)
+{
+    Can_PduType pduInfo;
+
+    if((data == NULL_PTR) || (len > 8U))
+    {
+        return E_NOT_OK;
+    }
+
+    /*Can_Write needs the extended flag in bit31 to set IDE for the MIXED/EXTENDED HTH*/
+    pduInfo.id = (Can_IdType)(((uint32)canId & 0x1FFFFFFFUL) | CANIF_EXT_ID_FLAG);
+    pduInfo.swPduHandle = Pdu_Tx_1939;
+    pduInfo.length = len;
+    pduInfo.sdu = (uint8*)data;
+
+    return Can_Write(CanHardwareObject_Tx_1939, &pduInfo);
 }

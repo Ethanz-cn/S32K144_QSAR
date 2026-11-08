@@ -21,6 +21,7 @@ void RTOS_CyclicTask_1ms(void *argument);
 void RTOS_CyclicTask_5ms(void *argument);
 void RTOS_CyclicTask_10ms(void *argument);
 void RTOS_OLEDTask_50ms(void *argument);
+void RTOS_CyclicTask_J1939(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 

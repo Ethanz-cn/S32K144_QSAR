@@ -14,7 +14,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "J1939_Stack.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -94,6 +94,19 @@ const osThreadAttr_t OLEDTask_50ms_attributes = {
   .stack_size = sizeof(OLEDTask_50msBuffer),
   .priority = (osPriority_t) osPriorityLow,
 };
+/* Definitions for CyclicTask_J1939 */
+osThreadId_t CyclicTask_J1939Handle;
+__attribute__((section(".bss_sram_l")))
+uint32_t CyclicTask_J1939Buffer[ 512 ];
+osStaticThreadDef_t CyclicTask_J1939ControlBlock;
+const osThreadAttr_t CyclicTask_J1939_attributes = {
+  .name = "CyclicTask_J1939",
+  .cb_mem = &CyclicTask_J1939ControlBlock,
+  .cb_size = sizeof(CyclicTask_J1939ControlBlock),
+  .stack_mem = &CyclicTask_J1939Buffer[0],
+  .stack_size = sizeof(CyclicTask_J1939Buffer),
+  .priority = (osPriority_t) osPriorityNormal,
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -139,6 +152,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of OLEDTask_50ms */
   OLEDTask_50msHandle = osThreadNew(RTOS_OLEDTask_50ms, NULL, &OLEDTask_50ms_attributes);
+
+  /* creation of CyclicTask_J1939 */
+  CyclicTask_J1939Handle = osThreadNew(RTOS_CyclicTask_J1939, NULL, &CyclicTask_J1939_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -200,10 +216,22 @@ void RTOS_OLEDTask_50ms(void *argument)
     {
       oled_show_string(0,6,(uint8_t*)"W25Q64 used",16,0);
     }
-    
+
     for(;;)
     {
         g_oled_50ms_cnt++;
         osDelay(50);
+    }
+}
+
+/*Dedicated task: the J1939 TP BAM pacing blocks 100ms inside the library,
+so it must not share a task with UDS or the cyclic CAN test frames*/
+void RTOS_CyclicTask_J1939(void *argument)
+{
+    J1939_Stack_Init();
+    for(;;)
+    {
+        J1939_Stack_MainFunction();
+        osDelay(10);
     }
 }
