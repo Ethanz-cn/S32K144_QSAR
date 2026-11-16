@@ -179,6 +179,7 @@ extern "C"{
 */
 
 #define CanConf_CanController_CanController_0 ((uint8)0U)
+#define CanConf_CanController_CanController_1 ((uint8)1U)
 
 /**
 * @brief          Can Hardware Objects.
@@ -194,8 +195,10 @@ extern "C"{
 *
 */
 #define CanHardwareObject_Rx_7e0  0U 
-#define CanHardwareObject_Tx_Uds  1U 
-#define CanHardwareObject_Tx  2U 
+#define CanHardwareObject_Rx_1939  1U 
+#define CanHardwareObject_Tx_Uds  2U 
+#define CanHardwareObject_Tx  3U 
+#define CanHardwareObject_Tx_1939  4U 
 /*
 * @brief          Lpdu callout name
 * @details        (CAN357_Conf) CanLPduReceiveCalloutFunction - This parameter sets the name of the LPDU callout.
@@ -334,7 +337,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 * @details        Maximum number of Message Buffers configured.
 *
 */
-#define CAN_MAXMBCOUNT_0 3U
+#define CAN_MAXMBCOUNT_0 5U
 
 
 /*
@@ -364,14 +367,14 @@ The specification only allows up to 256 can hardware objects. The driver support
 *
 */
 
-#define CAN_MAXCONTROLLERCOUNT_0 1U
+#define CAN_MAXCONTROLLERCOUNT_0 2U
 
 /*
 * @brief          Maximum No. of controllers Configured
 * @details      Maximum No. of controllers Configured
 *
 */
-#define CAN_MAXCTRL_CONFIGURED 1U
+#define CAN_MAXCTRL_CONFIGURED 2U
 
 
 /**
@@ -380,6 +383,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 *
 */
 #define CAN_A_TXINT_SUPPORTED   (STD_ON)
+#define CAN_B_TXINT_SUPPORTED   (STD_ON)
 
 /**
 * @brief          This macros enable INTERRUPTs for controllers if Rx processing is set to INTERRUPT Mode.
@@ -387,6 +391,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 *
 */
 #define CAN_A_RXINT_SUPPORTED   (STD_ON)
+#define CAN_B_RXINT_SUPPORTED   (STD_ON)
 
 /*
 * @brief          This macro enables Can_ProcessTx() and Can_ProcessRx() if at least one controller is set to process TX/Rx in INTERRUPT Mode.
@@ -416,6 +421,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 *
 */
 #define CAN_A_BUSOFFINT_SUPPORTED   (STD_ON)
+#define CAN_B_BUSOFFINT_SUPPORTED   (STD_ON)
 
 /*
 * @brief          This macro enables Can_MainFunction_BusOff() if at least one controller is set to process BusOff in POLLING Mode.
@@ -435,7 +441,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 * @details        Maximum number of MB Filters configured.
 *
 */
-#define CAN_MAXFILTERCOUNT_0 3U
+#define CAN_MAXFILTERCOUNT_0 5U
 
 /**
 * @brief          Maximum number of baudrate configured.
@@ -444,6 +450,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 */
 
 #define CAN_CFGSET0_MAX_BAUDRATE_FC_A_0    1U
+#define CAN_CFGSET0_MAX_BAUDRATE_FC_B_1    1U
 
 /* CAN FD INIT*/
 
@@ -516,6 +523,34 @@ The specification only allows up to 256 can hardware objects. The driver support
 *
 */
 #define CAN_A_ERROR_NOTIFICATION_ENABLE (STD_OFF)
+
+/*
+* @brief          Index into the configuration structures.
+* @details        Index into the configuration structures.
+*
+*/
+#define CAN_FCB_INDEX       ((uint8)1U)
+
+/*
+* @brief          Index into the hardware platform.
+* @details        Index into the hardware platform.
+*
+*/
+#define FLEXCAN_B_OFFSET    ((uint8)1U)
+
+/*
+* @brief          RxFifo Functionality enabled/disabled. Used for INTERRUPTs mapping in Can_Irq.c file.
+* @details        RxFifo Functionality enabled/disabled. Used for INTERRUPTs mapping in Can_Irq.c file.
+*
+*/
+#define CAN_B_FIFO_EN (STD_OFF)
+
+/*
+* @brief          Error notification enabled/disabled.
+* @details        Enables/Disables the Error Controller Notification. Used for INTERRUPTs mapping in Can_Irq.c file.
+*
+*/
+#define CAN_B_ERROR_NOTIFICATION_ENABLE (STD_OFF)
 
 
 /*
@@ -603,7 +638,7 @@ The specification only allows up to 256 can hardware objects. The driver support
 /*
 @brief    Macro used to define the maximum of Can object IDs configured  .
 */
-#define CAN_MAX_OBJECT_ID ((uint32)3U)
+#define CAN_MAX_OBJECT_ID ((uint32)5U)
 
 #define CAN_CONTROLLER_REFERENCE_COUNTER 3
 

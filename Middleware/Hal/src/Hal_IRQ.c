@@ -14,6 +14,7 @@
 #include "Adc.h"
 #include "Icu.h"
 #include "Gpt.h"
+#include "Can.h"
 
 extern Adc_ValueGroupType adc_buf[2];
 extern Icu_DutyCycleType icu_data[2];
@@ -40,6 +41,10 @@ void Hal_IRQ_Enable(void)
     NVIC_EnableIRQ(CAN0_ORed_0_15_MB_IRQn);
     NVIC_SetPriority(CAN0_ORed_16_31_MB_IRQn, NVIC_EncodePriority_With_Group0(5,0));
     NVIC_EnableIRQ(CAN0_ORed_16_31_MB_IRQn);
+
+    /*CAN1 (J1939) only has the 0-15 MB ORed interrupt line on S32K144*/
+    NVIC_SetPriority(CAN1_ORed_0_15_MB_IRQn, NVIC_EncodePriority_With_Group0(5,0));
+    NVIC_EnableIRQ(CAN1_ORed_0_15_MB_IRQn);
 
 }
 
@@ -87,6 +92,11 @@ void CAN0_ORed_0_15_MB_IRQHandler(void)
 void CAN0_ORed_16_31_MB_IRQHandler(void)
 {
     Can_IsrFCA_MB_16_31();
+}
+
+void CAN1_ORed_0_15_MB_IRQHandler(void)
+{
+    Can_IsrFCB_MB_00_15();
 }
 
 void Gpt_Notification(void)
