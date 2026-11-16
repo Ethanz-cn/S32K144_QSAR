@@ -12,7 +12,7 @@
 #include "J1939_Stack.h"
 #include "Manual_CanIf.h"
 #include "Hardware.h"
-#include "cmsis_os.h"
+// #include "cmsis_os.h"
 
 /*Driver reports/strips the extended flag in bit31*/
 #define J1939_ID_MASK_29BIT  0x1FFFFFFFUL

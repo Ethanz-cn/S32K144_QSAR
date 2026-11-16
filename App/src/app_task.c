@@ -14,7 +14,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "J1939_Stack.h"
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/

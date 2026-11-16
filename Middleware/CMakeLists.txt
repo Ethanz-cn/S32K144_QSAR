@@ -19,5 +19,4 @@ target_include_directories(Middleware_lib PRIVATE
     ${MCAL_HEADER_DIRS}
     ${PLATFORM_HEADER_DIRS}
     ${COMMON_HEADER_DIRS}
-    ${RTOS_HEADER_DIRS}
 )
