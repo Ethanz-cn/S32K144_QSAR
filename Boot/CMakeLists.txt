@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.10)
+
+file(GLOB_RECURSE BOOT_SRCS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c
+)
+
+SUBDIRLIST(BOOT_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
+set(BOOT_HEADER_DIRS ${BOOT_DIRS} PARENT_SCOPE)
+
+add_library(Boot_lib STATIC ${BOOT_SRCS})
+target_include_directories(Boot_lib PRIVATE
+    ${BOOT_DIRS}
+    ${MIDDLEWARE_HEADER_DIRS}
+    ${MCAL_HEADER_DIRS}
+    ${PLATFORM_HEADER_DIRS}
+    ${COMMON_HEADER_DIRS}
+)

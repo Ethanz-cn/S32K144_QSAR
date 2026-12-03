@@ -33,7 +33,13 @@ Project file structure is corresponding to the software architecture.
 
 ```
  S32K144_QSAR/ #Root 
- ├──App/ #Application Layer
+ ├──App/ #Application
+     └──inc/ 
+     └──src/ 
+     └──CMakeLists.txt 
+ ├──Boot/ #Bootloader (bare-metal: no RTOS, no App; validates & jumps to App)
+     └──inc/ 
+     └──src/ 
      └──CMakeLists.txt 
  ├──Common/ #Common header files
      └──*.h 
@@ -46,8 +52,9 @@ Project file structure is corresponding to the software architecture.
  ├──Middleware/Intermediate Layer between App and low‑level MCAL drivers
      └──api/ #Public application‑oriented header files
      └──Cal/ #Communication Abstraction Layer
-     └──Csl/ #Communication Service Layer
-     └──Hal/ #Hardware Abstraction Layer
+     └──Csl/ #Communication Service Layer (CanTp, Uds, J1939_Stack glue)
+         └──J1939/ #Open-SAE-J1939 open source stack (MIT), see Reference
+     └──Hal/ #Hardware Abstraction Layer (oled, w25qxx, Fls_Test)
      └──CMakeLists.txt 
  ├──Platform/ #Platform files provided from S32DS 
      └──devices/ 
@@ -60,10 +67,10 @@ Project file structure is corresponding to the software architecture.
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
      └──clean&build.bat
-     └──CMakeLists.txt
+     └──CMakeLists.txt #build both images in one pass (Bootloader & Application)
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
- ├──Documents/ #Reference for S32K144 
+ ├──Documents/ #Memory_Map.md & reference for S32K144 
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
 ```
 
@@ -73,6 +80,15 @@ Two compilation manners are provided in this project: the primary **CMake & Ninj
 
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` or `clean&build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 Each software module is compiled separately and packaged into static library `.a` files. Compiled artifacts are output to module‑specific `*_out` folders. All static libraries are further linked to generate final firmware outputs: `.elf`, `.hex`, `.s19` and `.map`.
+
+One build pass produces **two images** (see `Documents/Memory_Map.md` for the partition authority):
+
+| Image | Linked at | Content |
+| ------------------ | -------- | ------------------------------------------ |
+| `S32K144_QSAR.*` | `0x10000` | Application (FreeRTOS, UDS/J1939 services) |
+| `S32K144_Boot.*` | `0x00000` | Bootloader (bare-metal: validates App, jumps; hosts the UDS flashing server) |
+
+Boot is bare-metal by design: it shares **Mcal** and parts of **Middleware** (Uds/CanTp/CanIf) with the App through static libraries, while its own MCAL slice (`Boot/src/boot_mcal.c`) keeps App-only peripherals out of the boot link. A RAM-resident flash driver (`FlsDriver`, linked at `0x20000000`) is uploaded by the tester during flashing and does not occupy boot flash space.
 
 The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 
@@ -86,3 +102,4 @@ The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only
 - Reference for **CMake & Ninja** build system comes from author: https://gitee.com/qq353838430
 - Reference for  **Makefile build**  solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.1_  (no demo suppied after this version).
 - The MCAL original source code under `Mcal/Mcal_Modules/` is supplied by NXP. It is not uploaded to the repository due to copyright restrictions.
+- The J1939 protocol stack under `Middleware/Csl/J1939/` is based on [Open-SAE-J1939](https://github.com/DanielMartensson/Open-SAE-J1939) by Daniel Mårtensson (MIT license, included in `Middleware/Csl/J1939/LICENSE`); the platform glue (`INTERNAL_CALLBACK`) and persistence stubs were adapted for this project.

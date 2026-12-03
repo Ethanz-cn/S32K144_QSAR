@@ -184,8 +184,18 @@ SECTIONS
     __heap_end__ = .;
   } > m_data_2
 
+  /* Boot<->App handshake: fixed noinit block at the top of SRAM_U
+     (see Common/inc/Boot_Handshake.h). The stack is clamped below it so
+     soft resets keep the handshake content intact. */
+  __HandshakeBase = ORIGIN(m_data_2) + LENGTH(m_data_2) - 0x20;
+  .handshake __HandshakeBase (NOLOAD) :
+  {
+    . = ALIGN(4);
+    . += 0x20;
+  } > m_data_2
+
   /* Initializes stack on the end of block */
-  __StackTop   = ORIGIN(m_data_2) + LENGTH(m_data_2);
+  __StackTop   = __HandshakeBase;
   __StackLimit = __StackTop - STACK_SIZE;
   PROVIDE(__stack = __StackTop);
   __RAM_END = __StackTop;
