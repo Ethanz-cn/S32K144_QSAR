@@ -24,7 +24,7 @@
 
 /*100ms tick incremented by Gpt_Notification, base for future UDS timeouts
 (S3 server timer, TP N_Cr/N_Bs...) and for blinking the boot screen*/
-volatile uint32_t gBootTick100ms = 0U;
+volatile uint32_t gBootTick5ms = 0U;
 
 static uint8_t Boot_EncodePriorityWithGroup0(uint8_t prio, uint8_t sub_prio)
 {
@@ -54,9 +54,11 @@ void Boot_InitMcal(void)
     I2c_Init(&I2c_Config);
 
     Gpt_Init(&Gpt_Config);
-    /*Start the timer in running state with a timeout of 100ms:
-      Counter = ( Timeout * Tfrec ) / Prescaler = ( 0.100 * 4MHz ) / 1 = 400000*/
-    Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 400000u);
+    /*Start the timer as a 5ms tick for the UDS main function cadence
+    (UDS_MAIN_FUNCTION_PERIOD_MS = 5): 0.005 * 4MHz = 20000 ticks. The
+    App restarts the same channel with 400000 (100ms) after the jump, the
+    shared EB config itself is untouched*/
+    Gpt_StartTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0, 20000u);
     Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
 
     Can_Init(&Can_Config);
@@ -95,8 +97,9 @@ void LPIT0_Ch0_IRQHandler(void)
 }
 
 /*Same function name as the App version: it is the notification configured
-in the shared Gpt config, so the symbol must exist in every image*/
+in the shared Gpt config, so the symbol must exist in every image. Boot
+runs the channel at 5ms, so this is the UDS main function tick*/
 void Gpt_Notification(void)
 {
-    gBootTick100ms++;
+    gBootTick5ms++;
 }

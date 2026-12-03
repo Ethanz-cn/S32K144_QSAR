@@ -13,8 +13,9 @@
 
 #include "typedefs.h"
 
-/*100ms tick, incremented by Gpt_Notification (Gpt ch0 = 100ms timeout)*/
-extern volatile uint32_t gBootTick100ms;
+/*5ms tick, incremented by Gpt_Notification (boot runs Gpt ch0 at 5ms to
+drive the UDS main function cadence; the App restarts it at 100ms)*/
+extern volatile uint32_t gBootTick5ms;
 
 void Boot_InitMcal(void);
 void Boot_EnableIrq_Boot(void);

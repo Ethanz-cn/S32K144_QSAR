@@ -52,12 +52,9 @@ void Boot_JumpToApp(void)
        (appPc < BOOT_APP_BASE) || (appPc >= BOOT_APP_END) ||
        ((appPc & 0x1UL) == 0UL))
     {
-        /*No valid application: park here, the UDS flashing phase will
-        take over from this loop in a later step*/
-        for(;;)
-        {
-            /*wait*/
-        }
+        /*No valid application: return to main, which stays in the
+        flashing session - that is how a blank ECU gets programmed*/
+        return;
     }
 
     Boot_DisableIrq();
@@ -82,21 +79,38 @@ int main(void)
     oled_init();
     oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
 
-    /*No valid handshake magic: normal power-on, hands control to the App.
-    (When the UDS flashing session exists, App sets the magic+command and
-    resets; Boot then stays here instead of jumping.)*/
+    /*No valid handshake magic: normal power-on, hands control to the App
+    if a valid image is present. (When the UDS flashing session exists,
+    App sets the magic+command and resets; Boot then stays here instead
+    of jumping. A blank/corrupted App also falls through to flashing -
+    that is how a blank ECU gets programmed.)*/
     if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
     {
         oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
-        Boot_JumpToApp();
+        Boot_JumpToApp();   /*returns only when no valid App was found*/
     }
 
     oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
-    /*Flashing session placeholder: UDS 34/36/37 server comes here in the
-    next phase. Handshake is consumed and cleared by Boot at session end.*/
-    for(;;)
+    /*UDS flashing session: the shared CanIf/CanTp/Uds services run on
+    CAN0 (7e0/7e8). Uds_MainFunction must execute at its configured 5ms
+    cadence (UDS_MAIN_FUNCTION_PERIOD_MS), so the loop polls the Gpt 5ms
+    tick (LPIT0 ISR -> Gpt_Notification) and calls it once per tick. The
+    34/36/37 download services plug into the same Uds module later. The
+    handshake block is consumed and cleared by Boot at session end*/
+    Flex_CanRxQueueInit();
+    Uds_Init();
+
     {
-        /*wait*/
+        uint32_t lastTick = gBootTick5ms;
+
+        for(;;)
+        {
+            if(gBootTick5ms != lastTick)
+            {
+                lastTick = gBootTick5ms;
+                Uds_MainFunction();
+            }
+        }
     }
 }
