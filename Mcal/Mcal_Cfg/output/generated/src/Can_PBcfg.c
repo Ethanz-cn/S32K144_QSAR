@@ -183,7 +183,7 @@ extern "C"{
 
 
 /* This macro defines the total of HOH configured */
-#define CAN_MAXMBCOUNT_PB   5U
+#define CAN_MAXMBCOUNT_PB   6U
 
 /*==================================================================================================
 *                                      LOCAL CONSTANTS
@@ -345,6 +345,31 @@ static CONST(Can_MBConfigObjectType, CAN_CONST) MessageBufferConfigs0_PB[CAN_MAX
         #endif
         /* The parameter is used to detect the MB which is use Polling or Interrupt */
         ,(boolean)FALSE /* CanHardwareObject_Tx_1939 uses Interrupt */
+    },
+    /* CanHardwareObject_Tx_1939 Message Buffer of Can Controller ID = 1U*/
+    {
+        (Can_HwHandleType)CAN_MAXMASKCOUNT, /* uIdMaskIndex */
+        (uint8)1U, /* ControllerId  - based on the order from CanController list */
+        CAN_EXTENDED, /* ID type: EXTENDED, STANDARD, MIXED */
+        CAN_TRANSMIT, /* Receive/Transmit MB configuration */
+        (Can_IdType)0x0U, /* MessageId */
+        (uint8)0x0U, /* Local priority bits used for arbitration */
+        (Can_HwHandleType)0x4U, /* Hardware Object ID */
+        #if (CAN_FD_MODE_ENABLE == STD_ON)
+        (uint8)0U,
+        #endif
+        /* Read/Write period reference used when POLLING mode is selected for the controller */
+        (uint8)0U,   /* HOH configured for INTERRUPT mode, reference not used */
+        
+        (uint16)0x00a0U,       /* Address of Message Buffer  */
+        (uint8)8U,    /* Payload lenth of Message Buffer */
+        (uint8)2U    /* The index of MB in message buffer memory */
+        #if (CAN_TRIGGER_TRANSMIT_EN == STD_ON)
+        /* The parameter is used to detect the MB which run with trigger transmit feature */
+        ,(boolean)FALSE
+        #endif
+        /* The parameter is used to detect the MB which is use Polling or Interrupt */
+        ,(boolean)FALSE /* CanHardwareObject_Tx_1939 uses Interrupt */
     }
 };
 /*==================================================================================================*/
@@ -480,7 +505,7 @@ static CONST(Can_ControlerDescriptorType, CAN_CONST) ControlerDescriptors0_PB[CA
     /* ControlerDescriptor of CanController_1*/
     {
         /* No. of Message Buffers for current controller - u8MaxMBCount */
-        (uint8)2U, /* No. of Message Buffers for current controller - u8MaxMBCount */
+        (uint8)3U, /* No. of Message Buffers for current controller - u8MaxMBCount */
         
         /* No. of BaudRate configured for current controller - u8MaxBaudRateCount */
         (uint8)1U,
