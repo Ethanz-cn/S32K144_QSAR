@@ -33,7 +33,13 @@ add_definitions(
 # startup file, global path of link script
 set(asm_startup_file "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
 SET_SOURCE_FILES_PROPERTIES(${asm_startup_file} PROPERTIES LANGUAGE ASM)
-set(link_script_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash.ld")
+# memory map (Documents/Memory_Map.md): boot 0x0-0xFFFF / app 0x10000-0x7BFFF / fls test 0x7C000-0x7FFFF
+# -DBOOT_BUILD=ON links the bootloader image once the boot project exists
+if(BOOT_BUILD)
+    set(link_script_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_boot_flash.ld")
+else()
+    set(link_script_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_app_flash.ld")
+endif()
 
 # global third-party library directory
 set(lib_folder "")

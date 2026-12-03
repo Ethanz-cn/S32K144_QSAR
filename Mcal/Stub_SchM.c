@@ -577,3 +577,52 @@ void SchM_Exit_Can_CAN_EXCLUSIVE_AREA_05(void)
 {
     ENABLE_INTERRUPTS();
 }
+/*Fls*/
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_00(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_00(void)
+{
+    ENABLE_INTERRUPTS();
+}
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_10(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_10(void)
+{
+    ENABLE_INTERRUPTS();
+}
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_11(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_11(void)
+{
+    ENABLE_INTERRUPTS();
+}
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_12(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_12(void)
+{
+    ENABLE_INTERRUPTS();
+}
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_13(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_13(void)
+{
+    ENABLE_INTERRUPTS();
+}
+void SchM_Enter_Fls_FLS_EXCLUSIVE_AREA_14(void)
+{
+    DISABLE_INTERRUPTS();
+}
+void SchM_Exit_Fls_FLS_EXCLUSIVE_AREA_14(void)
+{
+    ENABLE_INTERRUPTS();
+}
