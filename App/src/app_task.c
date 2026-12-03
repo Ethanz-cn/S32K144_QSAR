@@ -204,6 +204,11 @@ void RTOS_CyclicTask_10ms(void *argument)
         debugger; idle when the variable is 0*/
         Fls_Test_MainFunction();
 
+        /*W25Qxx SPI flash r/w validation on sector 1 (0x00010000):
+        set gW25qTestMode = 1 (erase+write) or 2 (read+verify) from the
+        debugger; idle when the variable is 0*/
+        W25qxx_Test_MainFunction();
+
         g_10ms_cnt++;
         osDelay(10);
     }
