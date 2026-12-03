@@ -50,18 +50,12 @@
 #define Dummy_Byte                0xFF
 
 uint8_t W25QXX_ReadSR(uint8_t regno);
-void W25QXX_Write_SR(uint8_t regno,uint8_t sr);
 void W25QXX_Write_Enable(void);
-void W25QXX_Write_Disable(void);
 uint16_t W25QXX_ReadID(void);
 void W25QXX_Read(uint8_t* pBuffer,uint32_t ReadAddr,uint16_t NumByteToRead);
 void W25QXX_Write_Page(uint8_t* pBuffer,uint32_t WriteAddr,uint16_t NumByteToWrite);
 void W25QXX_Write_NoCheck(uint8_t* pBuffer,uint32_t WriteAddr,uint16_t NumByteToWrite);
-void W25QXX_Write(uint8_t* pBuffer,uint32_t WriteAddr,uint16_t NumByteToWrite);
-void W25QXX_Erase_Chip(void);
-void W25QXX_Erase_Sector(uint32_t Dst_Addr);
+void W25QXX_Erase_Sector_NoWait(uint32_t Dst_Addr);
 void W25QXX_Wait_Busy(void);
-void W25QXX_PowerDown(void);
-void W25QXX_WAKEUP(void);
 
 #endif
