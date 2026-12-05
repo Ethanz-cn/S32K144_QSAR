@@ -71,6 +71,9 @@ Project file structure is corresponding to the software architecture.
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
  ├──Documents/ #Memory_Map.md & reference for S32K144 
+ ├──tests/ #x86 host test suite (Uds/CanTp logic with stubbed Can/Mcu, no MCAL needed)
+     └──CMakeLists.txt 
+ ├──.github/ #GitHub Actions CI (x86 host tests)
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
 ```
 
@@ -91,6 +94,20 @@ One build pass produces **two images** (see `Documents/Memory_Map.md` for the pa
 Boot is bare-metal by design: it shares **Mcal** and parts of **Middleware** (Uds/CanTp/CanIf) with the App through static libraries, while its own MCAL slice (`Boot/src/boot_mcal.c`) keeps App-only peripherals out of the boot link. A RAM-resident flash driver (`FlsDriver`, linked at `0x20000000`) is uploaded by the tester during flashing and does not occupy boot flash space.
 
 The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
+
+## Host Tests & CI
+
+The Middleware communication services (Uds, CanTp, CanIf glue) are verified on **x86**: `tests/` compiles them with any host gcc and runs them against stubbed CAN/MCU boundaries - no hardware and no MCAL sources involved. GitHub Actions runs the suite automatically on every push and pull request (`.github/workflows/ci.yml`).
+
+Local run:
+
+```
+cmake -S tests -B tests/build -G Ninja
+cmake --build tests/build
+./tests/build/host_tests
+```
+
+Firmware stays compiled locally with the S32DS arm-gcc toolchain (`cmake/build.bat`), which is the authoritative compiler; CI does not build the firmware images.
 
 ## Debugging Environment
 

@@ -15,8 +15,12 @@
 #include "typedefs.h"
 
 /*Fixed location: top 32 bytes of SRAM_U. Both linker scripts reserve it
-(NOLOAD) and clamp the stack below, so soft resets keep the content*/
+(NOLOAD) and clamp the stack below, so soft resets keep the content.
+The guard lets the host test suite redirect the block into process memory
+(-DBOOT_HANDSHAKE_ADDR=...), see tests/ */
+#ifndef BOOT_HANDSHAKE_ADDR
 #define BOOT_HANDSHAKE_ADDR   (0x20006FE0UL)
+#endif
 
 #define BOOT_HANDSHAKE_MAGIC  (0x42464C53UL)  /*"BFLS"*/
 

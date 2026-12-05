@@ -9,6 +9,7 @@
  *-----------------------------------------------------------------------------
  */
 
+#include <string.h>
 #include "Uds.h"
 #include "Boot_Handshake.h"
 #include "CanTp.h"

@@ -1,0 +1,37 @@
+# CI: verifies the Middleware communication services (Uds, CanTp, CanIf
+# glue) on x86: builds them with the host compiler and runs the module
+# test suite (tests/). Firmware is intentionally NOT built in CI - the
+# S32DS arm-gcc toolchain is the authoritative compiler and stays local
+# (cmake/build.bat); the NXP MCAL sources are not in the repository anyway
+# (copyright, see Mcal/Mcal_Modules/readme.txt).
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Build host tests (x86)
+        run: |
+          gcc --version | head -1
+          cmake -S tests -B tests/build -G Ninja
+          cmake --build tests/build
+
+      - name: Run module tests
+        run: ./tests/build/host_tests
