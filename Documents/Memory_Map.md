@@ -13,10 +13,7 @@
 Notes:
 - FCF (Flash Configuration Field) is read by hardware only at `0x400` → belongs to the Boot image.
 - App vector table is fixed at `0x10000` (Boot jump target); VTOR points to the RAM copy.
-- Fls erase/program validation lives in the Boot image (Middleware/Hal/Fls_Test.c,
-  called from the boot main loop): the Boot erases/programs the App region
-  (0x10000-0x7BFFF) via gFlsTestMode switches. The App itself contains no Fls
-  driver (gc'd out of the App link).
+- Fls erase/program validation lives in the Boot image.
 
 ## SRAM
 
@@ -35,7 +32,9 @@ Notes:
 | `S32K144_Boot.s19/.hex` | 0x0 (Boot, incl. FCF) |
 | `S32K144_FlsDriver.s19/.hex` | 0x20000000 (RAM, uploaded by tester via UDS 34/36) |
 
-## Upgrade flow (UDS on CAN0, server in Boot)
+## Upgrade flow (UDS on CAN0, Boot owns the flashing session)
 
-App: `10 03` → set handshake flag → `11 01` reset.
-Boot: enter flashing session → 34/36/37 download flash driver to `0x20000000` → validate + start driver → 34/36/37 download App image → CRC check → reset → jump to App.
+App: `10 03` → `50 03` → `10 02` → no response, App writes the handshake (`magic` + `cmd` + `param0` = raw subfunction byte, bit7 = suppress) and resets.
+Boot: consumes the handshake → restores the programming session → sends `50 02` (unless the suppress bit was set) → 34/36/37 download flash driver to `0x20000000` → validate + start driver → 34/36/37 download App image → CRC check → reset → jump to App.
+
+Session split (runtime role in the shared Uds module, one Middleware_lib for both images): App supports default/programming/extended (default→programming alone is NRC 0x24, go through extended); Boot supports default/programming only and answers its own `10 02` with `50 02`.

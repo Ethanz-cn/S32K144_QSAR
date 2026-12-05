@@ -182,7 +182,10 @@ void RTOS_CyclicTask_1ms(void *argument)
 void RTOS_CyclicTask_5ms(void *argument)
 {
     Flex_CanRxQueueInit();
-    Uds_Init();
+    /*App role: default/programming/extended sessions. 10 02 out of the
+    extended session resets into Boot (no response, Boot announces the
+    50 02 after restart), see Boot_Handshake.h*/
+    Uds_Init(UDS_ROLE_APP, UDS_SESSION_DEFAULT);
     for(;;)
     {
         Uds_MainFunction();

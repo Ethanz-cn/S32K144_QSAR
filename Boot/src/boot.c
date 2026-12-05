@@ -72,35 +72,74 @@ void Boot_JumpToApp(void)
 
 int main(void)
 {
+    uint8 udsSession = UDS_SESSION_DEFAULT;
+    boolean suppressResponse = FALSE;
+    boolean flashingHandover = FALSE;
+
     /*Core clock + pins + CAN0 + Gpt + I2c from the Boot-owned MCAL slice*/
     Boot_InitMcal();
 
-    /*OLED status screen (I2c SSD1306); the App re-initializes it after
-    the jump, the last frame simply persists until then*/
-    oled_init();
-    oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
-
-    /*No valid handshake magic: normal power-on, hands control to the App
-    if a valid image is present. (When the UDS flashing session exists,
-    App sets the magic+command and resets; Boot then stays here instead
-    of jumping. A blank/corrupted App also falls through to flashing -
-    that is how a blank ECU gets programmed.)*/
-    if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
+    /*No valid flashing handover in the handshake block: normal power-on,
+    hands control to the App if a valid image is present. The App answers
+    an accepted 10 02 by writing magic+cmd and resetting (with no response
+    of its own), Boot then stays here instead of jumping. A blank/corrupted
+    App also falls through to flashing - that is how a blank ECU gets
+    programmed (default session, no unsolicited response on the bus).
+    Handshake check runs BEFORE any OLED traffic: the OLED driver issues a
+    separate 2-byte I2c transaction per command/data byte, so oled_init()
+    plus the strings cost seconds at the configured bus speed - and the
+    tester of a flashing handover is already waiting for the 50 02*/
+    if((BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC) ||
+       (BOOT_HANDSHAKE->cmd != BOOT_CMD_ENTER_FLASHING))
     {
+        oled_init();
+        oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
         oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
         Boot_JumpToApp();   /*returns only when no valid App was found*/
     }
-
-    oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
+    else
+    {
+        /*Flashing handover from the App: param0 carries the raw 10 xx
+        subfunction byte - low 7 bits = requested session, bit7 = suppress
+        bit. The block is consumed right away so the hard reset at
+        flashing end (11 01) finds a clear handshake and jumps to the new
+        App instead of re-entering flash mode*/
+        udsSession = (uint8)(BOOT_HANDSHAKE->param0 & 0x7FUL);
+        suppressResponse = ((BOOT_HANDSHAKE->param0 & 0x80UL) != 0UL);
+        BOOT_HANDSHAKE->magic = 0UL;
+        BOOT_HANDSHAKE->cmd = 0UL;
+        BOOT_HANDSHAKE->param0 = 0UL;
+        BOOT_HANDSHAKE->param1 = 0UL;
+        flashingHandover = TRUE;
+    }
 
     /*UDS flashing session: the shared CanIf/CanTp/Uds services run on
     CAN0 (7e0/7e8). Uds_MainFunction must execute at its configured 5ms
     cadence (UDS_MAIN_FUNCTION_PERIOD_MS), so the loop polls the Gpt 5ms
     tick (LPIT0 ISR -> Gpt_Notification) and calls it once per tick. The
-    34/36/37 download services plug into the same Uds module later. The
-    handshake block is consumed and cleared by Boot at session end*/
+    34/36/37 download services plug into the same Uds module later.
+    Uds_Init restores the requested session (invalid -> default) with
+    the P3 timer armed; only an App handover announces the 50 02 the
+    App deferred to this image, and only when not suppressed. One direct
+    Uds_MainFunction pass flushes the queued frame onto the bus right
+    here - milliseconds after the reset, before any OLED drawing below*/
     Flex_CanRxQueueInit();
-    Uds_Init();
+    Uds_Init(UDS_ROLE_BOOT, udsSession);
+    if((flashingHandover == TRUE) && (suppressResponse == FALSE))
+    {
+        Uds_AnnounceSession(Uds_GetSession());
+    }
+    Uds_MainFunction();
+
+    /*OLED status screen (I2c SSD1306), deliberately AFTER the announce
+    flush: the handover path has no display up yet, the blank-App
+    fall-through path just gets its screen redrawn*/
+    if(flashingHandover == TRUE)
+    {
+        oled_init();
+        oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
+    }
+    oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
     {
         uint32_t lastTick = gBootTick5ms;
