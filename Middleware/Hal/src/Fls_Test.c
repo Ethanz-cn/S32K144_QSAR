@@ -5,8 +5,9 @@
  * FileName: Fls_Test.c
  * Author: Ethan_z
  * CreateDate: 2026-12-03
- * Description: MCAL Fls validation on the reserved test sector, driven by
- *              calibration-style switches settable from the debugger
+ * Description: MCAL Fls validation, driven by calibration-style switches
+ *              settable from the debugger. Erase test = erase the whole
+ *              Boot region (16 sectors) and verify it reads back blank.
  *-----------------------------------------------------------------------------
  */
 
@@ -14,84 +15,107 @@
 #include "Fls.h"
 #include <string.h>
 
-volatile uint8 gFlsTestMode = 0U;
-volatile uint8 gFlsTestResult = 0U;
+volatile uint8  gFlsTestMode = 0U;
+volatile uint8  gFlsTestResult = 0U;
+volatile uint16 gFlsTestSector = 0U;
 
-/*Sectors are configured synchronous (asynch=false): Fls_Erase/Fls_Write
-complete inside the call. Pump MainFunction only if PENDING, bounded, in
-case a future config switches the test sector to asynchronous*/
+/*R/W data as module-level statics: visible (and hand-editable) in the
+debugger. Read loads flash into sFlsTestReadBuf (also used as scratch for
+the blank verification after the erase burst)*/
+static uint8 sFlsTestReadBuf[FLS_TEST_CHUNK_LEN];
+
+/*Every Fls job (erase/write/read) only REGISTERS work in this MCAL driver;
+Fls_MainFunction does the actual flash access. A registered job that is
+never pumped leaves the driver MEMIF_BUSY and every further Fls_ call
+returns E_NOT_OK. So: pump after EVERY job until it leaves PENDING.
+Each MainFunction call completes one whole physical sector in synchronous
+erase mode (sector flags = 0), so the loop needs at least
+(number of sectors + 1) iterations; the guard only bounds a future
+asynchronous configuration*/
 #define FLS_TEST_WAIT_MAX   100000U
 
 static boolean Fls_Test_WaitJob(void)
 {
     uint32 guard;
+    MemIf_JobResultType jobResult;
 
     for(guard = 0U; guard < FLS_TEST_WAIT_MAX; guard++)
     {
-        if(MEMIF_JOB_PENDING != Fls_GetJobResult())
+        jobResult = Fls_GetJobResult();
+        if(MEMIF_JOB_PENDING != jobResult)
         {
-            return (MEMIF_JOB_OK == Fls_GetJobResult()) ? TRUE : FALSE;
+            return (MEMIF_JOB_OK == jobResult) ? TRUE : FALSE;
         }
         Fls_MainFunction();
     }
     return FALSE;
 }
 
-/*Expected pattern at the sector start, identical for write and read so a
-write can be verified later, even after a power cycle*/
-static void Fls_Test_ExpectedPattern(uint8 buf[])
-{
-    uint8 i;
-
-    for(i = 0U; i < FLS_TEST_DATA_LEN; i++)
-    {
-        buf[i] = (uint8)(0xA0U + i);
-    }
-}
-
-/*Erase the test sector and program the known pattern.
-Result: 0xF1 = pass, 0xE1 = erase failed, 0xE2 = write failed*/
+/*Erase the whole Boot region (16 sectors, 0x0-0xFFFF) and verify it reads
+back all 0xFF. See Fls_Test.h: after this test the FCF at 0x400 is gone;
+reprogram the boot image before the next reset.
+Result: 0xF1 = pass, 0xE1 = erase job failed, 0xE2 = blank check failed
+(gFlsTestSector = failing sector / chunk)*/
 void Fls_Test_Write(void)
 {
-    uint8 writeBuf[FLS_TEST_DATA_LEN];
+    uint32 addr;
+    uint32 sector;
+    uint32 i;
+    boolean blank = TRUE;
 
-    gFlsTestResult = 1U;
-    if((Fls_Erase(FLS_TEST_SECTOR_ADDR, FLS_TEST_SECTOR_SIZE) != E_OK) ||
-       (Fls_Test_WaitJob() != TRUE))
+    for(sector = 0U; sector < FLS_TEST_BOOT_SECTORS; sector++)
     {
-        gFlsTestResult = 0xE1U;
-        return;
+        gFlsTestResult = 1U;
+        gFlsTestSector = (uint16)sector;
+        if((Fls_Erase(sector * FLS_TEST_SECTOR_SIZE, FLS_TEST_SECTOR_SIZE) != E_OK) ||
+           (Fls_Test_WaitJob() != TRUE))
+        {
+            gFlsTestResult = 0xE1U;
+            return;
+        }
     }
 
+    /*physical confirmation: the whole region must read back all 0xFF.
+    Every Fls_Read registers a job too - pump it before inspecting the
+    buffer, otherwise the stale buffer is compared (previous bug:
+    unpumped read kept the driver BUSY and failed everything afterwards)*/
     gFlsTestResult = 2U;
-    Fls_Test_ExpectedPattern(writeBuf);
-    if((Fls_Write(FLS_TEST_SECTOR_ADDR, writeBuf, FLS_TEST_DATA_LEN) != E_OK) ||
-       (Fls_Test_WaitJob() != TRUE))
+    for(addr = FLS_TEST_BOOT_BASE; addr < (FLS_TEST_BOOT_BASE + FLS_TEST_BOOT_LEN); addr += FLS_TEST_CHUNK_LEN)
     {
-        gFlsTestResult = 0xE2U;
-        return;
+        gFlsTestSector = (uint16)(addr / FLS_TEST_SECTOR_SIZE);
+        if((Fls_Read(addr, sFlsTestReadBuf, FLS_TEST_CHUNK_LEN) != E_OK) ||
+           (Fls_Test_WaitJob() != TRUE))
+        {
+            gFlsTestResult = 0xE2U;
+            return;
+        }
+        for(i = 0U; i < FLS_TEST_CHUNK_LEN; i++)
+        {
+            if(sFlsTestReadBuf[i] != 0xFFU)
+            {
+                gFlsTestResult = 0xE2U;
+                return;
+            }
+        }
     }
 
     gFlsTestResult = 0xF1U;
 }
 
-/*Read back the sector start and verify against the expected pattern.
-Result: 0xF2 = pass, 0xE3 = read failed, 0xE4 = content mismatch*/
+/*Read the Boot base into sFlsTestReadBuf (informative dump: all FF after
+a successful erase test, Boot code bytes otherwise).
+Result: 0xF2 = read ok, 0xE3 = read job failed*/
 void Fls_Test_Read(void)
 {
-    uint8 writeBuf[FLS_TEST_DATA_LEN];
-    uint8 readBuf[FLS_TEST_DATA_LEN];
-
     gFlsTestResult = 1U;
-    if(Fls_Read(FLS_TEST_SECTOR_ADDR, readBuf, FLS_TEST_DATA_LEN) != E_OK)
+    if((Fls_Read(FLS_TEST_BOOT_BASE, sFlsTestReadBuf, FLS_TEST_CHUNK_LEN) != E_OK) ||
+       (Fls_Test_WaitJob() != TRUE))
     {
         gFlsTestResult = 0xE3U;
         return;
     }
 
-    gFlsTestResult = 2U;
-    Fls_Test_ExpectedPattern(writeBuf);
-    gFlsTestResult = (memcmp(writeBuf, readBuf, FLS_TEST_DATA_LEN) == 0) ? 0xF2U : 0xE4U;
+    gFlsTestResult = 0xF2U;
 }
 
 /*Call periodically. Fls_Init is lazy so the test can also run after a power

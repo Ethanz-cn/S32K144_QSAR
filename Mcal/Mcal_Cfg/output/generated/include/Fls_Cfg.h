@@ -183,7 +183,7 @@ extern "C"{
 #define FLS_QSPI_FLASH_AVAILABLE    (STD_OFF)
 
 /* STD_ON: Flash access code loaded on job start / unloaded on job end or error */
-#define FLS_AC_LOAD_ON_JOB_START    (STD_OFF)
+#define FLS_AC_LOAD_ON_JOB_START    (STD_ON)
 
 /* Compile switch to enable and disable the Fls_Cancel function */
 #define FLS_CANCEL_API              (STD_ON)

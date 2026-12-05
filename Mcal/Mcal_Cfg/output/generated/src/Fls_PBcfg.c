@@ -177,61 +177,11 @@ extern "C"{
                                      FUNCTION PROTOTYPES
 ==================================================================================================*/
 
-#define FLS_START_SEC_CODE_AC
-/* 
-* @violates @ref fls_pbcfg_c_REF_1 Only preprocessor statements
-* and comments before '#include'
-*/
-#include "Fls_MemMap.h"
-
-#ifdef _LINARO_C_S32K1xx_ 
-#if (FLS_HW_OPERATION_ABORT_SUPPORTED == STD_ON)
-#if (FLS_TIMEOUT_HANDLING == STD_ON)
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ), P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAC, P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAbort ) __attribute__ ((section (".acfls_code_rom")));
-#else
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ) ) __attribute__ ((section (".acfls_code_rom")));
-#endif /* FLS_TIMEOUT_HANDLING == STD_ON */
-#else   /* FLS_HW_OPERATION_ABORT_SUPPORTED == STD_OFF */
-#if (FLS_TIMEOUT_HANDLING == STD_ON)
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ), P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAC ) __attribute__ ((section (".acfls_code_rom")));
-#else
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ) ) __attribute__ ((section (".acfls_code_rom")));
-#endif /* FLS_TIMEOUT_HANDLING == STD_ON */
-#endif  /* FLS_HW_OPERATION_ABORT_SUPPORTED == STD_ON */
-#else
-#if (FLS_HW_OPERATION_ABORT_SUPPORTED == STD_ON)
-#if (FLS_TIMEOUT_HANDLING == STD_ON)
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode(CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ), P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAC, P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAbort );
-#else
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ) );
-#endif /* FLS_TIMEOUT_HANDLING == STD_ON */
-#else   /* FLS_HW_OPERATION_ABORT_SUPPORTED == STD_OFF */
-#if (FLS_TIMEOUT_HANDLING == STD_ON)
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode(CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ), P2VAR(uint32, AUTOMATIC, FLS_CODE) pTimerCounterAC );
-#else
-/* @violates @ref fls_pbcfg_c_REF_4 Object/function previously declared */
-extern void Fls_Flash_AccessCode( CONST(uint32, AUTOMATIC) u32RegBaseAddr, P2FUNC(void, FLS_CODE, CallBack)( void ) );
-#endif /* FLS_TIMEOUT_HANDLING == STD_ON */
-#endif  /* FLS_HW_OPERATION_ABORT_SUPPORTED == STD_ON */
-#endif /* #ifdef _LINARO_C_S32K1xx_ */
-
-#define FLS_STOP_SEC_CODE_AC
-/* 
-* @violates @ref fls_pbcfg_c_REF_1 Only preprocessor statements
-* and comments before '#include'
-*/
-#include "Fls_MemMap.h"
-
 /*==================================================================================================
                                            CONSTANTS
 ==================================================================================================*/
+ 
+
 
 
                                                                                                                                                                             
@@ -3151,11 +3101,11 @@ CONST( Fls_ConfigType, FLS_CONST) Fls_Config=
     /* @violates @ref fls_pbcfg_c_REF_2 Conversions involing function pointers must be to/from integral types */
     /* @violates @ref fls_pbcfg_c_REF_3 Cast from pointer to pointer */
     /* @violates @ref fls_pbcfg_c_REF_8 A cast should not be performed between a pointer type and an integral type.*/
-    (Fls_AcErasePtrType)&Fls_Flash_AccessCode, /* FlsAcErase */
+    (Fls_AcErasePtrType)536875008U, /* FlsAcErase */
     /* @violates @ref fls_pbcfg_c_REF_2 Conversions involing function pointers must be to/from integral types */
     /* @violates @ref fls_pbcfg_c_REF_3 Cast from pointer to pointer */
     /* @violates @ref fls_pbcfg_c_REF_8 A cast should not be performed between a pointer type and an integral type.*/
-    (Fls_AcWritePtrType)&Fls_Flash_AccessCode, /* FlsAcWrite */
+    (Fls_AcWritePtrType)536875264U, /* FlsAcWrite */
     NULL_PTR, /* FlsACCallback */  
     NULL_PTR, /* FlsJobEndNotification */
     NULL_PTR, /* FlsJobErrorNotification */  

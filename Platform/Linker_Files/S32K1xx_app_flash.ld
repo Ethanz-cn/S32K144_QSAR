@@ -89,6 +89,20 @@ SECTIONS
     __exidx_end = .;
   } > m_text
 
+  /* NXP Fls access code (Fls_Flash_AccessCode, section .acfls_code_rom):
+     stored in FLASH. Fls_LoadAc (FlsAcLoadOnJobStart=TRUE) copies it to the
+     SRAM_U addresses configured via FlsAcErase/FlsAcWrite at every job
+     start, so erase/program never execute from the busy flash bank. */
+  .acfls_code_rom ALIGN(4) :
+  {
+    KEEP(*(.acfls_code_rom))
+    . = ALIGN(4);
+  } > m_text
+  Fls_ACEraseRomStart = ADDR(.acfls_code_rom);
+  Fls_ACEraseSize = SIZEOF(.acfls_code_rom);
+  Fls_ACWriteRomStart = Fls_ACEraseRomStart;
+  Fls_ACWriteSize = Fls_ACEraseSize;
+
   __etext = .;    /* Define a global symbol at end of code. */
   __DATA_ROM = .; /* Symbol is used by startup for data initialization. */
 
@@ -146,15 +160,37 @@ SECTIONS
   } > m_data_2
   __CUSTOM_END = __CUSTOM_ROM + (__customSection_end__ - __customSection_start__);
 
+  /* NXP Fls access code (Fls_Flash_AccessCode, section .acfls_code_rom):
+     stored in FLASH; Fls_LoadAc copies it to the RAM addresses configured
+     via FlsAcErase/FlsAcWrite (see FlsAcLoadOnJobStart) at every job start,
+     so erase/program never execute from the busy flash bank. */
+  .acfls_code_rom ALIGN(4) :
+  {
+    Fls_ACEraseRomStart = .;
+    KEEP(*(.acfls_code_rom))
+    Fls_ACEraseSize = SIZEOF(.acfls_code_rom);
+  } > m_text
+  Fls_ACWriteRomStart = Fls_ACEraseRomStart;
+  Fls_ACWriteSize = Fls_ACEraseSize;
+
   /* Uninitialized data section. */
-  .bss_sram_l :
+  .bss_sram_l (NOLOAD) :
   {
     . = ALIGN(4);
     *(.bss_sram_l*);
     . = ALIGN(4);
   } > m_data
 
-  .bss :
+  /* Fls access code RAM buffers (FlsAcErase=0x20005800, FlsAcWrite=0x20005900,
+     see EB FlsConfigSet) - reserved so .bss/heap/stack stay clear of them.
+     AC code is copied here by Fls_LoadAc and EXECUTED from SRAM_U
+     (S32K1xx RM: SRAM_L does not support code execution). */
+  .fls_ac_ram ORIGIN(m_data_2) (NOLOAD) :
+  {
+    . += 0x200;
+  } > m_data_2
+
+  .bss (NOLOAD) :
   {
     /* This is used by the startup in order to initialize the .bss section. */
     . = ALIGN(4);
