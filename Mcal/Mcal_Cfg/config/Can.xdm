@@ -878,9 +878,11 @@
                       <a:a name="ENABLE" value="false"/>
                       <a:a name="IMPORTER_INFO" value="@DEF"/>
                     </d:ref>
-                    <d:var name="CanHwObjectCount" type="INTEGER" value="1">
-                      <a:a name="IMPORTER_INFO" value="@DEF"/>
-                    </d:var>
+                    <!-- 2 Tx MBs on one HTH: multiplexed transmission lets
+                         Can_Write park back-to-back frames (startup claim +
+                         request, TP CM -> DT) in the second MB instead of
+                         returning CAN_BUSY -->
+                    <d:var name="CanHwObjectCount" type="INTEGER" value="2"/>
                     <d:ctr name="CanHwFilter" type="IDENTIFIABLE">
                       <a:a name="ENABLE" value="true"/>
                       <d:var name="CanHwFilterCode" type="INTEGER" value="0">

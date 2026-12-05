@@ -30,10 +30,13 @@ add_definitions(
     -D AUTOSAR_OS_NOT_USED
 )
 
-# startup file, global path of link script
+# startup file, global path of link scripts
 set(asm_startup_file "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
 SET_SOURCE_FILES_PROPERTIES(${asm_startup_file} PROPERTIES LANGUAGE ASM)
-set(link_script_file "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash.ld")
+# memory map (Documents/Memory_Map.md): boot 0x0-0xFFFF / app 0x10000-0x7BFFF / fls test 0x7C000-0x7FFFF
+# both images are built in one pass; each target picks its own linker script
+set(app_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_app_flash.ld")
+set(boot_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_boot_flash.ld")
 
 # global third-party library directory
 set(lib_folder "")
@@ -74,6 +77,7 @@ add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
 add_subdirectory(${ROOT_DIR}/Rtos Rtos_out)
 add_subdirectory(${ROOT_DIR}/Middleware Middleware_out)
 add_subdirectory(${ROOT_DIR}/App App_out)
+add_subdirectory(${ROOT_DIR}/Boot Boot_out)
 
 include_directories(
     ${COMMON_HEADER_DIRS}
@@ -98,7 +102,7 @@ set(all_module_libs
 set(EXECUTABLE ${target_name}.elf)
 add_executable(${EXECUTABLE} ${asm_startup_file})
 # link script configuration
-target_link_options(${EXECUTABLE} PRIVATE -T ${link_script_file})
+target_link_options(${EXECUTABLE} PRIVATE -T ${app_link_script})
 # link all the static libraries of the sub-modules
 target_link_libraries(${EXECUTABLE} ${all_module_libs})
 
@@ -130,3 +134,39 @@ add_custom_command(TARGET ${EXECUTABLE}
         COMMAND ${CMAKE_GSREC_TOOL} -O srec ${EXECUTABLE} ${target_name}.s19
         COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${EXECUTABLE} ${target_name}.hex
         COMMAND echo [Work done! Generated ${target_name}.hex ${target_name}.s19])
+# =====================  generate the boot elf target =====================
+# bare-metal image: no Rtos, no App. Boot owns its MCAL slice (Boot/src/
+# boot_mcal.c) so the shared Hal objects never enter this link. The Can
+# driver and CanIf callbacks reference each other across archives, so the
+# two libraries are grouped for rescan; --gc-sections keeps only what the
+# UDS flashing path needs (Can + CanIf + CanTp), the rest (J1939, Hal
+# drivers) is dropped.
+set(BOOT_EXECUTABLE S32K144_Boot.elf)
+add_executable(${BOOT_EXECUTABLE} ${asm_startup_file})
+# own map file: the toolchain LD_OPTIONS hardcodes -Map S32K144_QSAR.map
+target_link_options(${BOOT_EXECUTABLE} PRIVATE -T ${boot_link_script} -Wl,-Map,S32K144_Boot.map)
+target_link_libraries(${BOOT_EXECUTABLE}
+    Boot_lib
+    -Wl,--start-group
+    Mcal_lib
+    Middleware_lib
+    -Wl,--end-group
+    Platform_lib
+    # Force-load Fls_Ac.o: Fls_Flash_AccessCode is never referenced directly
+    # (the driver calls it through the RAM copy at FlsAcErase/FlsAcWrite), so
+    # a plain archive scan would drop Fls_Ac.o and the .acfls_code_rom section
+    # (Fls_ACEraseSize) would stay empty - the erase/program AC call would
+    # then jump into uninitialized SRAM.
+    -Wl,-u,Fls_Flash_AccessCode
+)
+
+add_custom_command(TARGET ${BOOT_EXECUTABLE}
+        POST_BUILD
+        COMMAND ${CMAKE_GSIZE_TOOL} ${BOOT_EXECUTABLE}
+        COMMAND echo [Work done! Generated ${BOOT_EXECUTABLE}])
+
+add_custom_command(TARGET ${BOOT_EXECUTABLE}
+        POST_BUILD
+        COMMAND ${CMAKE_GSREC_TOOL} -O srec ${BOOT_EXECUTABLE} S32K144_Boot.s19
+        COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${BOOT_EXECUTABLE} S32K144_Boot.hex
+        COMMAND echo [Work done! Generated S32K144_Boot.hex S32K144_Boot.s19])

@@ -3,3 +3,5 @@ build/
 Mcal/Mcal_Modules/*
 !Mcal/Mcal_Modules/.gitkeep
 !Mcal/Mcal_Modules/readme.txt
+# EB tresos automatic backups
+*.bak

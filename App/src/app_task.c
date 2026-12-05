@@ -14,7 +14,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "ext_flash.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -194,11 +194,16 @@ void RTOS_CyclicTask_5ms(void *argument)
 
 void RTOS_CyclicTask_10ms(void *argument)
 {
-
     for(;;)
     {
         Hal_test();
         Flex_CanTransmit();
+
+        /*W25Qxx SPI flash r/w validation on sector 1 (0x00010000):
+        set gW25qTestMode = 1 (erase+write) or 2 (read+verify) from the
+        debugger; idle when the variable is 0*/
+        W25qxx_Test_MainFunction();
+
         g_10ms_cnt++;
         osDelay(10);
     }

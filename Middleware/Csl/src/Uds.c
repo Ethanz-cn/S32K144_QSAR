@@ -11,8 +11,9 @@
 
 #include "Uds.h"
 #include "CanTp.h"
+#include "Mcu.h"
 
-#define UDS_SERVICE_TABLE_SIZE 3U
+#define UDS_SERVICE_TABLE_SIZE 4U
 #define UDS_DID_TABLE_SIZE     4U
 #define UDS_DID_RESPONSE_MAX_LENGTH  64U
 #define UDS_SUBFUNCTION_MASK   0x7FU
@@ -36,6 +37,9 @@ static uint32 gP3sTimerMs;
 static uint8 gCurrentService;
 static boolean gNewRequest;
 static boolean gResponseFinished;
+/*set by ECUReset (0x11) after the positive response is queued; the reset
+itself fires in Uds_TxConfirmation so the response leaves the bus first*/
+static boolean gEcuResetPending;
 static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession);
 static void Uds_TxConfirmation(PduIdType pduId);
 
@@ -262,6 +266,46 @@ static void Uds_ProcessService2E(const uint8* request, uint16 length)
     Uds_SendRsp(gUdsDidResponse, 3U);
 }
 
+/*ECUReset (0x11): sub 0x01 hard / 0x02 keyOffOn / 0x03 soft reset. All
+three behave the same here: positive response (0x51 + resetType), then a
+hardware reset once the response has left the bus (see Uds_TxConfirmation)
+- the App role comes back to boot via the normal jump; the Boot role comes
+back to itself/App depending on the flashing session result*/
+static void Uds_ProcessService11(const uint8* request, uint16 length)
+{
+    uint8 subFunction;
+    uint8 response[2U];
+
+    if(length != 2U)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+        return;
+    }
+
+    subFunction = request[1U] & UDS_SUBFUNCTION_MASK;
+    if((subFunction < 0x01U) || (subFunction > 0x03U))
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SUB_FUNCTION_NOT_SUPPORTED);
+        return;
+    }
+
+    if((request[1U] & UDS_SUPPRESS_RESPONSE) == 0U)
+    {
+        /*positive response queued first; the reset fires in
+        Uds_TxConfirmation once the response has left the bus*/
+        gEcuResetPending = TRUE;
+        response[0U] = UDS_SERVICE_ECU_RESET + 0x40U;
+        response[1U] = subFunction;
+        Uds_SendRsp(response, 2U);
+    }
+    else
+    {
+        /*suppress bit set: no response to wait for, reset immediately*/
+        Uds_ServiceFinish();
+        Mcu_PerformReset();
+    }
+}
+
 static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
 {
     {
@@ -283,6 +327,13 @@ static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
         TRUE,
         {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
         Uds_ProcessService2E,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_ECU_RESET,
+        TRUE,
+        {UDS_SESSION_DEFAULT, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
+        Uds_ProcessService11,
         NULL_PTR
     }
 };
@@ -345,6 +396,7 @@ void Uds_Init(void)
     Uds_StopP3sTimer();
     gCurrentService = 0U;
     gNewRequest = FALSE;
+    gEcuResetPending = FALSE;
     gResponseFinished = TRUE;
     CanTp_Init();
     CanTp_SetRxIndicationCb(Uds_RxIndication);
@@ -385,6 +437,13 @@ static void Uds_TxConfirmation(PduIdType pduId)
     if(pduId == CAN_TP_TX_PDU_ID)
     {
         Uds_ServiceFinish();
+
+        /*ECUReset: the positive response is now on the bus, safe to reset*/
+        if(gEcuResetPending == TRUE)
+        {
+            gEcuResetPending = FALSE;
+            Mcu_PerformReset();
+        }
     }
 }
 
@@ -392,6 +451,9 @@ void Uds_ServiceFinish(void)
 {
     gCurrentService = 0U;
     gNewRequest = FALSE;
+    /*gEcuResetPending is intentionally NOT cleared here: the ECUReset
+    pending flag must survive Uds_ServiceFinish() so the reset can fire
+    in Uds_TxConfirmation right after this call*/
     gResponseFinished = TRUE;
     Uds_StopP2sTimer();
     if(gSession == UDS_SESSION_DEFAULT)

@@ -15,6 +15,7 @@
 #include "typedefs.h"
 
 #define UDS_SERVICE_DIAGNOSTIC_SESSION_CONTROL       0x10U
+#define UDS_SERVICE_ECU_RESET                        0x11U
 #define UDS_SERVICE_READ_DATA_BY_IDENTIFIER          0x22U
 #define UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER         0x2EU
 #define UDS_DID_VIN                                  0xF190U
