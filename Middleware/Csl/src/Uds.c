@@ -9,7 +9,9 @@
  *-----------------------------------------------------------------------------
  */
 
+#include <string.h>
 #include "Uds.h"
+#include "Boot_Handshake.h"
 #include "CanTp.h"
 #include "Mcu.h"
 
@@ -31,6 +33,7 @@ typedef struct
     Uds_PendingHandlerType pendingHandler;
 } Uds_ServiceTableType;
 
+static Uds_RoleType gRole = UDS_ROLE_APP;
 static uint8 gSession = UDS_SESSION_DEFAULT;
 static uint32 gP2sTimerMs;
 static uint32 gP3sTimerMs;
@@ -40,7 +43,9 @@ static boolean gResponseFinished;
 /*set by ECUReset (0x11) after the positive response is queued; the reset
 itself fires in Uds_TxConfirmation so the response leaves the bus first*/
 static boolean gEcuResetPending;
+static boolean Uds_IsSessionSupportedInRole(uint8 session);
 static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession);
+static void Uds_RequestBootFlashing(uint8 subFunctionByte);
 static void Uds_TxConfirmation(PduIdType pduId);
 
 static const uint8 gVinData[17U] =
@@ -180,8 +185,7 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
     }
 
     subFunction = request[1U] & UDS_SUBFUNCTION_MASK;
-    if((subFunction < UDS_SESSION_DEFAULT) ||
-       (subFunction > UDS_SESSION_EXTENDED))
+    if(Uds_IsSessionSupportedInRole(subFunction) == FALSE)
     {
         Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SUB_FUNCTION_NOT_SUPPORTED);
         return;
@@ -190,6 +194,16 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
     if(Uds_IsSessionTransitionAllowed(subFunction) == FALSE)
     {
         Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR);
+        return;
+    }
+
+    /*App role: 10 02 never switches the session here - the App hands the
+    flashing session over to Boot across the reset. No response is sent:
+    Boot owns the 50 02 after restart (see Uds_AnnounceSession)*/
+    if((gRole == UDS_ROLE_APP) && (subFunction == UDS_SESSION_PROGRAMMING))
+    {
+        Uds_ServiceFinish();
+        Uds_RequestBootFlashing(request[1U]);
         return;
     }
 
@@ -367,21 +381,16 @@ static boolean Uds_IsSessionSupported(const Uds_ServiceTableType* service)
     return FALSE;
 }
 
-static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession)
+static boolean Uds_IsSessionSupportedInRole(uint8 session)
 {
-    if(requestedSession == gSession)
+    if((session == UDS_SESSION_DEFAULT) ||
+       (session == UDS_SESSION_PROGRAMMING))
     {
         return TRUE;
     }
 
-    if((gSession == UDS_SESSION_DEFAULT) &&
-       (requestedSession == UDS_SESSION_EXTENDED))
-    {
-        return TRUE;
-    }
-
-    if((gSession == UDS_SESSION_EXTENDED) &&
-       (requestedSession == UDS_SESSION_PROGRAMMING))
+    /*extended session exists in the App image only*/
+    if((session == UDS_SESSION_EXTENDED) && (gRole == UDS_ROLE_APP))
     {
         return TRUE;
     }
@@ -389,11 +398,83 @@ static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession)
     return FALSE;
 }
 
-void Uds_Init(void)
+static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession)
 {
-    gSession = UDS_SESSION_DEFAULT;
+    if(requestedSession == gSession)
+    {
+        return TRUE;
+    }
+
+    if(gRole == UDS_ROLE_APP)
+    {
+        /*App discipline: 10 03 first, then 10 02 - the jump to Boot only
+        happens out of the extended session, so default->programming alone
+        stays a sequence error*/
+        if((gSession == UDS_SESSION_DEFAULT) &&
+           (requestedSession == UDS_SESSION_EXTENDED))
+        {
+            return TRUE;
+        }
+
+        if((gSession == UDS_SESSION_EXTENDED) &&
+           (requestedSession == UDS_SESSION_PROGRAMMING))
+        {
+            return TRUE;
+        }
+    }
+    else
+    {
+        /*Boot has no extended session: default <-> programming directly*/
+        if((gSession == UDS_SESSION_DEFAULT) &&
+           (requestedSession == UDS_SESSION_PROGRAMMING))
+        {
+            return TRUE;
+        }
+
+        if((gSession == UDS_SESSION_PROGRAMMING) &&
+           (requestedSession == UDS_SESSION_DEFAULT))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*App role, 10 02 accepted: record the flashing handover in the noinit
+handshake block (see Boot_Handshake.h) and reset. param0 carries the raw
+subfunction byte: Boot restores the session from the low 7 bits and reads
+the suppress bit from bit7 to know whether the 50 02 is expected at all.
+The App sends no response - it resets long before the P2 timer would run
+out, the positive response comes from Boot via Uds_AnnounceSession()*/
+static void Uds_RequestBootFlashing(uint8 subFunctionByte)
+{
+    BOOT_HANDSHAKE->magic = BOOT_HANDSHAKE_MAGIC;
+    BOOT_HANDSHAKE->cmd = BOOT_CMD_ENTER_FLASHING;
+    BOOT_HANDSHAKE->param0 = subFunctionByte;
+    BOOT_HANDSHAKE->param1 = 0U;
+    Mcu_PerformReset();
+}
+
+void Uds_Init(Uds_RoleType role, uint8 initialSession)
+{
+    gRole = role;
+    if(Uds_IsSessionSupportedInRole(initialSession) == TRUE)
+    {
+        gSession = initialSession;
+    }
+    else
+    {
+        gSession = UDS_SESSION_DEFAULT;
+    }
     Uds_StopP2sTimer();
     Uds_StopP3sTimer();
+    /*a session restored across the reset (Boot flash mode entry) gets its
+    P3 timer armed right away, so a silent bus falls back to default*/
+    if(gSession != UDS_SESSION_DEFAULT)
+    {
+        Uds_StartP3sTimer();
+    }
     gCurrentService = 0U;
     gNewRequest = FALSE;
     gEcuResetPending = FALSE;
@@ -401,6 +482,19 @@ void Uds_Init(void)
     CanTp_Init();
     CanTp_SetRxIndicationCb(Uds_RxIndication);
     CanTp_SetTxConfirmationCb(Uds_TxConfirmation);
+}
+
+void Uds_AnnounceSession(uint8 session)
+{
+    if(gRole != UDS_ROLE_BOOT)
+    {
+        return;
+    }
+
+    /*no request is pending, so the P2s timer is not armed: the 50 xx goes
+    out with the next CanTp_MainFunction tick and Uds_TxConfirmation
+    finishes the (empty) service*/
+    Uds_SendSessionResponse(session);
 }
 
 void Uds_MainFunction(void)

@@ -1,0 +1,12 @@
+/**
+ *-----------------------------------------------------------------------------
+ * Project: S32K144_QSAR host tests
+ * FileName: test_globals.c
+ * Description: Backing store for the redirected Boot<->App handshake
+ *              block, see test_globals.h and tests/CMakeLists.txt.
+ *-----------------------------------------------------------------------------
+ */
+
+#include "test_globals.h"
+
+uint64_t g_testHandshake[4U] = {0U, 0U, 0U, 0U};

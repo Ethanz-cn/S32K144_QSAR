@@ -9,6 +9,7 @@
  *-----------------------------------------------------------------------------
  */
 
+#include <string.h>
 #include "CanTp.h"
 #include "Manual_CanIf.h"
 
