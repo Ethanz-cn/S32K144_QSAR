@@ -152,6 +152,12 @@ target_link_libraries(${BOOT_EXECUTABLE}
     Middleware_lib
     -Wl,--end-group
     Platform_lib
+    # Force-load Fls_Ac.o: Fls_Flash_AccessCode is never referenced directly
+    # (the driver calls it through the RAM copy at FlsAcErase/FlsAcWrite), so
+    # a plain archive scan would drop Fls_Ac.o and the .acfls_code_rom section
+    # (Fls_ACEraseSize) would stay empty - the erase/program AC call would
+    # then jump into uninitialized SRAM.
+    -Wl,-u,Fls_Flash_AccessCode
 )
 
 add_custom_command(TARGET ${BOOT_EXECUTABLE}

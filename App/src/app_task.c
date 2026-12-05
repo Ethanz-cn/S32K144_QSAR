@@ -199,11 +199,6 @@ void RTOS_CyclicTask_10ms(void *argument)
         Hal_test();
         Flex_CanTransmit();
 
-        /*MCAL Fls validation on the reserved test sector 0x7C000:
-        set gFlsTestMode = 1 (erase+write) or 2 (read+verify) from the
-        debugger; idle when the variable is 0*/
-        Fls_Test_MainFunction();
-
         /*W25Qxx SPI flash r/w validation on sector 1 (0x00010000):
         set gW25qTestMode = 1 (erase+write) or 2 (read+verify) from the
         debugger; idle when the variable is 0*/

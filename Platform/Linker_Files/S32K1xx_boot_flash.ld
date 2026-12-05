@@ -92,6 +92,23 @@ SECTIONS
     __exidx_end = .;
   } > m_text
 
+  /* NXP Fls access code (Fls_Flash_AccessCode, section .acfls_code_rom):
+     stored in FLASH. Fls_LoadAc copies it to the SRAM_U addresses configured
+     via FlsAcErase/FlsAcWrite (see FlsConfigSet in Fls_PBcfg.c, 0x20005800/
+     0x20005900 - inside the boot SRAM_U gap between .heap and .stack) at
+     every job start, so erase/program never execute from the busy flash
+     bank. Required since the Boot runs the Fls driver to erase/program the
+     App region. */
+  .acfls_code_rom ALIGN(4) :
+  {
+    KEEP(*(.acfls_code_rom))
+    . = ALIGN(4);
+  } > m_text
+  Fls_ACEraseRomStart = ADDR(.acfls_code_rom);
+  Fls_ACEraseSize = SIZEOF(.acfls_code_rom);
+  Fls_ACWriteRomStart = Fls_ACEraseRomStart;
+  Fls_ACWriteSize = Fls_ACEraseSize;
+
   __etext = .;    /* Define a global symbol at end of code. */
   __DATA_ROM = .; /* Symbol is used by startup for data initialization. */
 

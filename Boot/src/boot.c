@@ -14,6 +14,7 @@
 #include "boot.h"
 #include "Boot_Handshake.h"
 #include "boot_mcal.h"
+#include "Fls_Test.h"
 #include "oled.h"
 #include "S32K144.h"
 
@@ -84,11 +85,11 @@ int main(void)
     App sets the magic+command and resets; Boot then stays here instead
     of jumping. A blank/corrupted App also falls through to flashing -
     that is how a blank ECU gets programmed.)*/
-    if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
-    {
-        oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
-        Boot_JumpToApp();   /*returns only when no valid App was found*/
-    }
+    // if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
+    // {
+    //     oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
+    //     Boot_JumpToApp();   /*returns only when no valid App was found*/
+    // }
 
     oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
@@ -111,6 +112,13 @@ int main(void)
                 lastTick = gBootTick5ms;
                 Uds_MainFunction();
             }
+
+            /*MCAL Fls validation (see Fls_Test.h): the Boot erases/programs
+            the App region (0x10000-0x7BFFF) exactly like the real flashing
+            session will. Set gFlsTestMode = 1 (erase App + blank verify,
+            blocks this loop for several seconds), 2 (read) or 3 (erase
+            sector + write + read back) from the debugger; idle when 0*/
+            Fls_Test_MainFunction();
         }
     }
 }

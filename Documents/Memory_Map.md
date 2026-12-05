@@ -13,7 +13,10 @@
 Notes:
 - FCF (Flash Configuration Field) is read by hardware only at `0x400` → belongs to the Boot image.
 - App vector table is fixed at `0x10000` (Boot jump target); VTOR points to the RAM copy.
-- App Fls whitelist: only `[0x0007C000, 0x00080000)`.
+- Fls erase/program validation lives in the Boot image (Middleware/Hal/Fls_Test.c,
+  called from the boot main loop): the Boot erases/programs the App region
+  (0x10000-0x7BFFF) via gFlsTestMode switches. The App itself contains no Fls
+  driver (gc'd out of the App link).
 
 ## SRAM
 
