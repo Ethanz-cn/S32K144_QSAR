@@ -85,11 +85,11 @@ int main(void)
     App sets the magic+command and resets; Boot then stays here instead
     of jumping. A blank/corrupted App also falls through to flashing -
     that is how a blank ECU gets programmed.)*/
-    // if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
-    // {
-    //     oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
-    //     Boot_JumpToApp();   /*returns only when no valid App was found*/
-    // }
+    if(BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC)
+    {
+        oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
+        Boot_JumpToApp();   /*returns only when no valid App was found*/
+    }
 
     oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
