@@ -73,8 +73,9 @@ Project file structure is corresponding to the software architecture.
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
  ├──Documents/ #Memory_Map.md & reference for S32K144 
- ├──tests/ #x86 host test suite (Uds/CanTp logic with stubbed Can/Mcu, no MCAL needed)
+ ├──tests/ #x86 host test suite (Uds/CanTp/Fl logic with stubbed Can/Mcu, no MCAL needed)
      └──CMakeLists.txt 
+ ├──tools/ #PC-side tooling: UDS flashing tester (tools/flash_app.py, python-can)
  ├──.github/ #GitHub Actions CI (x86 host tests)
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
 ```
@@ -100,7 +101,7 @@ The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only
 
 ## Host Tests & CI
 
-The Middleware communication services (Uds, CanTp, CanIf glue) are verified on **x86**: `tests/` compiles them with any host gcc and runs them against stubbed CAN/MCU boundaries - no hardware and no MCAL sources involved. GitHub Actions runs the suite automatically on every push and pull request (`.github/workflows/ci.yml`).
+The Middleware communication services and the Boot flash-download state machine (Uds, CanTp, CanIf glue, `Boot/src/Fl.c`, `Common/Crc32.c`) are verified on **x86**: `tests/` compiles them with any host gcc and runs them against stubbed CAN/MCU boundaries - no hardware and no MCAL sources involved. GitHub Actions runs the suite automatically on every push and pull request (`.github/workflows/ci.yml`).
 
 Local run:
 
@@ -127,11 +128,15 @@ Boot decision on every reset: no flashing handover in the handshake block -> val
 jump when valid, otherwise park in the flashing session. A broken download therefore always
 self-recovers into a programmable ECU.
 
-Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 4095-byte blocks):
+Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 0x36 messages capped at
+4095 bytes incl. SID + block counter = 4093 data bytes per block):
 
 ```
 --- stage 1: flash driver download (RAM path, no erase, no backend needed) ---
-10 02                              -> 50 02                          (blank ECU: boot already waits)
+10 02                              -> 50 02                          (blank ECU: boot already waits;
+                                                                      with an App present the same 10 02
+                                                                      triggers the handover reset and the
+                                                                      Boot announces the 50 02)
 34 44 1FFF8800 <drvSize>           -> 74 20 0F FF                   <drvSize> = FlashDriver.bin size (patch_crc prints it)
 36 01 .. 76 / 36 02 .. 76 / ...    77                               driver .bin blocks, header included, byte-exact
 37                                 -> 77
@@ -166,6 +171,27 @@ Notes:
   itself runs from SRAM_L), which delays CAN ISRs by tens of milliseconds - within the CanTp FC
   timeout, invisible to the tester.
 - No UDS 0x27 security layer yet (planned follow-up batch).
+
+### PC-side flashing tool
+
+The whole sequence above is automated by `tools/flash_app.py` (python-can based, PEAK PCAN by
+default; other adapters via `--interface/--channel/--bitrate`):
+
+```
+pip install python-can
+python tools/flash_app.py --app cmake/build/S32K144_QSAR.hex --driver cmake/build/S32K144_FlashDriver.bin
+```
+
+What the tool does beyond sending the frames:
+
+- rebuilds the full 442368-byte App span from the patched `S32K144_QSAR.hex` (gaps filled 0xFF,
+  `AppImageInfo` block included) and **self-checks the patched CRC against the reconstructed span
+  before touching the bus** - the same validation `Boot_IsAppValid()` applies after the reset;
+- chunks the 0x36 messages to the advertised limit (4095 bytes incl. SID + counter = 4093 data
+  bytes), honors FC block size / STmin, and rides out NRC 0x78 pending responses during erase,
+  checksum and dependency jobs;
+- detects an already-armed driver on re-runs (NRC 0x24) and resumes with the erase stage;
+- prints every step and maps negative responses to NRC names for easy correlation with `Fl.c`.
 
 ## Debugging Environment
 

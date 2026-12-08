@@ -46,7 +46,7 @@ No handshake: Boot validates the App (`AppImageInfo` magic + CRC-32 over `[0x100
 
 Flashing session (ISO 14229 RIDs, no 0x27 yet - session is the gate):
 
-1. `34 44 1FFF8800 <size>` downloads the RAM flash driver (plain memcpy into SRAM_L, no erase, no flash backend involved; `36/37` blocks, `74` advertises 4095-byte blocks).
+1. `34 44 1FFF8800 <size>` downloads the RAM flash driver (plain memcpy into SRAM_L, no erase, no flash backend involved; `36/37` blocks, `74` advertises 4095-byte transport messages = 4093 data bytes after SID + block counter).
 2. `31 0202` checksums the downloaded driver range (chunked CRC-32, 0x78 pending) -> `71 01 0202 <00/01>`.
 3. `31 FF02` startFlashDriver: validates the header (magic/version/imageSize) + content CRC behind the header, binds the driver's API table and initializes it -> `71 01 FF02 00`. A failed start answers `7F 31 72` and consumes the download (re-download required). Until a driver is started, `31 FF00` and `31 FF01` answer NRC 0x22.
 4. `31 FF00 44 <addr><len>` erases the App region through the downloaded driver (0x78 pending, sector aligned). The range becomes the ledger; `34` must match an erased ledger entry exactly (NRC 0x70 otherwise).

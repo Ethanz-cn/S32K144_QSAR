@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+S32K144_QSAR UDS flashing tester (PC side).
+
+Flashes the App image into a board running the QSAR bootloader, following
+the exact flow the firmware implements (see Documents/Memory_Map.md):
+
+  1. enter programming session        10 02 -> 50 02 (direct in Boot, or via
+                                      App handover: App resets silently and
+                                      Boot announces the 50 02)
+  2. download the RAM flash driver    34/36/37 to 0x1FFF8800 (no flash touched)
+  3. checksum + start the driver      31 0202 -> PASS, 31 FF02 -> PASS
+  4. erase the App region             31 FF00 (erase ledger: exact 34 range)
+  5. download the App span            34/36/37 to 0x10000, whole 432KB span
+                                      (gaps filled 0xFF, info block included)
+  6. checksum + dependency check      31 0202 -> PASS, 31 FF01 -> PASS
+  7. reset                            11 01 -> Boot CRC-validates -> jumps
+
+The App span is reconstructed from the patched S32K144_QSAR.hex (Intel HEX):
+0xFF everywhere without content, the AppImageInfo block at 0x7BFE0 included.
+The script self-checks the patched CRC against the reconstructed span before
+touching the board.
+
+Transport: minimal tester-side ISO-TP over classic CAN (TX single/first/
+consecutive frames with flow-control handling; RX single frames - every
+response of this protocol is <= 7 bytes). Depends only on python-can:
+
+    pip install python-can
+
+The PEAK driver must be installed (PCANBasic.dll loadable); verify the bus
+with PCANView first.
+
+Usage (from the repo root, build artifacts in cmake/build):
+
+    python tools/flash_app.py --app cmake/build/S32K144_QSAR.hex \
+                              --driver cmake/build/S32K144_FlashDriver.bin
+
+Other adapters: --interface/--channel/--bitrate are passed to python-can
+(e.g. --interface slcan --channel COM7 for a CANable in slcan mode).
+"""
+
+import argparse
+import struct
+import sys
+import time
+import zlib
+
+import can
+
+# ---------------------------------------------------------------- constants
+REQ_ID = 0x7E0
+RSP_ID = 0x7E8
+
+APP_BASE = 0x00010000
+APP_END = 0x0007C000          # last byte of the App region is 0x7BFFF
+APP_SPAN = APP_END - APP_BASE # 0x6C000, 108 sectors of 4KB
+INFO_ADDR = 0x0007BFE0        # AppImageInfo block, last 32 bytes of the span
+APP_MAGIC = 0x4D495041        # "APIM", little-endian word
+APP_VERSION = 0x0001
+
+DRV_BASE = 0x1FFF8800         # SRAM_L flash driver area
+DRV_MIN = 0x100
+DRV_MAX = 0x4000
+
+SECTOR = 0x1000
+
+NRC_NAMES = {
+    0x10: "generalReject",
+    0x11: "serviceNotSupported",
+    0x12: "subFunctionNotSupportedInActiveSession",
+    0x13: "incorrectMessageLengthOrInvalidFormat",
+    0x22: "conditionsNotCorrect",
+    0x24: "requestSequenceError",
+    0x31: "requestOutOfRange",
+    0x70: "uploadDownloadNotAccepted",
+    0x71: "transferDataSuspended",
+    0x72: "generalProgrammingFailure",
+    0x73: "wrongBlockSequenceCounter",
+    0x78: "requestCorrectlyReceived-ResponsePending",
+}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def be32(value):
+    return list(struct.pack(">I", value))
+
+
+def nrc_desc(rsp):
+    if rsp and rsp[0] == 0x7F and len(rsp) >= 3:
+        return "NRC 0x%02X (%s)" % (rsp[2], NRC_NAMES.get(rsp[2], "reserved"))
+    return "response %s" % " ".join("%02X" % b for b in rsp)
+
+
+# ------------------------------------------------------------- Intel HEX in
+def load_hex_records(path):
+    """Parse an Intel HEX file into {addr: byte} (linear + segment records)."""
+    mem = {}
+    base = 0
+    with open(path, "r") as f:
+        for lineno, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            if not line.startswith(":"):
+                raise ValueError("%s:%d: not an Intel HEX record" % (path, lineno))
+            byte_count = int(line[1:3], 16)
+            addr = int(line[3:7], 16)
+            rec_type = int(line[7:9], 16)
+            payload = bytes.fromhex(line[9:9 + 2 * byte_count])
+            if rec_type == 0x00:            # data
+                for i, b in enumerate(payload):
+                    mem[base + addr + i] = b
+            elif rec_type == 0x01:          # EOF
+                break
+            elif rec_type == 0x02:          # extended segment address
+                base = int(line[9:13], 16) << 4
+            elif rec_type == 0x04:          # extended linear address
+                base = int(line[9:13], 16) << 16
+            elif rec_type == 0x03:          # start address: ignore
+                pass
+            else:
+                raise ValueError("%s:%d: unknown record type 0x%02X"
+                                 % (path, lineno, rec_type))
+    return mem
+
+
+def build_app_span(hex_path):
+    """Rebuild the full [APP_BASE, APP_END) flash span from the patched hex.
+
+    Gaps are 0xFF (the erased pattern - identical content in flash after the
+    download). Validates the AppImageInfo block and its patched whole-span
+    CRC exactly the way Boot_IsAppValid() will after the reset."""
+    span = bytearray([0xFF] * APP_SPAN)
+    mem = load_hex_records(hex_path)
+    lo, hi = min(mem), max(mem)
+    if lo < APP_BASE or hi >= APP_END:
+        raise ValueError("hex content [0x%X..0x%X] outside the App region "
+                         "[0x%X..0x%X]" % (lo, hi, APP_BASE, APP_END - 1))
+    for addr, value in mem.items():
+        span[addr - APP_BASE] = value
+
+    info = span[INFO_ADDR - APP_BASE: INFO_ADDR - APP_BASE + 32]
+    magic, version, image_end, crc = struct.unpack_from("<4I", info, 0)
+    if magic != APP_MAGIC:
+        raise ValueError("AppImageInfo block not present/patched in the hex "
+                         "(magic 0x%08X at 0x%X) - flash the patched "
+                         "S32K144_QSAR.hex, not a raw binary" % (magic, INFO_ADDR))
+    if version != APP_VERSION or image_end != INFO_ADDR:
+        raise ValueError("AppImageInfo mismatch: version=%d imageEnd=0x%X"
+                         % (version, image_end))
+    calc = zlib.crc32(span[: INFO_ADDR - APP_BASE]) & 0xFFFFFFFF
+    if calc != crc:
+        raise ValueError("patched CRC 0x%08X != computed 0x%08X over "
+                         "[0x%X..0x%X) - hex/patch out of sync"
+                         % (crc, calc, APP_BASE, INFO_ADDR))
+    log("app span: %d bytes, info CRC 0x%08X verified" % (APP_SPAN, crc))
+    return span
+
+
+# --------------------------------------------------- minimal tester ISO-TP
+class IsoTp:
+    """Tester-side transport. TX: SF/FF/CF with FC honoring (BS/STmin).
+    RX: single frames only (all protocol responses are <= 7 bytes)."""
+
+    def __init__(self, bus, req_id=REQ_ID, rsp_id=RSP_ID):
+        self.bus = bus
+        self.req_id = req_id
+        self.rsp_id = rsp_id
+
+    def _send_frame(self, data):
+        self.bus.send(can.Message(
+            arbitration_id=self.req_id, data=data, dlc=len(data),
+            is_extended_id=False), timeout=1.0)
+
+    @staticmethod
+    def _stmin_seconds(stmin):
+        if stmin <= 0x7F:
+            return stmin / 1000.0
+        if 0xF1 <= stmin <= 0xF9:
+            return (stmin - 0xF0) / 10000.0
+        return 0.0
+
+    def send(self, payload):
+        """Send a request payload (<= 4095 bytes) as SF or FF+CFs."""
+        if len(payload) <= 7:
+            frame = [0x00 | len(payload)] + list(payload)
+            self._send_frame(frame + [0xFF] * (8 - len(frame)))
+            return
+        if len(payload) > 0xFFF:
+            raise ValueError("payload too long for classic ISO-TP: %d" % len(payload))
+        first = [0x10 | (len(payload) >> 8), len(payload) & 0xFF] + list(payload[:6])
+        self._send_frame(first)
+        block_size, stmin = self._wait_flow_control()
+        sn = 1
+        offset = 6
+        sent_in_block = 0
+        while offset < len(payload):
+            if sent_in_block > 0:
+                time.sleep(self._stmin_seconds(stmin))
+            chunk = payload[offset:offset + 7]
+            frame = [0x20 | (sn & 0x0F)] + list(chunk)
+            self._send_frame(frame + [0xFF] * (8 - len(frame)))
+            sn = (sn + 1) & 0x0F
+            offset += len(chunk)
+            sent_in_block += 1
+            if block_size and sent_in_block >= block_size and offset < len(payload):
+                block_size, stmin = self._wait_flow_control()
+                sent_in_block = 0
+
+    def _wait_flow_control(self):
+        deadline = time.time() + 1.0
+        while time.time() < deadline:
+            msg = self.bus.recv(timeout=deadline - time.time())
+            if msg is None or msg.arbitration_id != self.rsp_id:
+                continue
+            d = list(msg.data)
+            if (d[0] >> 4) == 0x3:
+                frame_type = d[0] & 0x0F
+                if frame_type == 0x0:              # 30 BS STmin: continue
+                    return d[1], d[2]
+                if frame_type == 0x1:              # 31: wait
+                    deadline = time.time() + 1.0
+                    continue
+                raise RuntimeError("flow control overflow (0x32) from ECU")
+        raise TimeoutError("no flow control frame from ECU")
+
+    def recv(self, timeout):
+        """Receive one single-frame response payload, or None on timeout."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            msg = self.bus.recv(timeout=deadline - time.time())
+            if msg is None:
+                return None
+            if msg.arbitration_id != self.rsp_id:
+                continue
+            d = list(msg.data)
+            if (d[0] >> 4) == 0x0:
+                return d[1:1 + (d[0] & 0x0F)]
+            # first/consecutive frames are not expected from this ECU;
+            # if one ever shows up, release it with a continue FC
+            if (d[0] >> 4) == 0x1:
+                self._send_frame([0x30, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+        return None
+
+
+# ----------------------------------------------------------------- UDS app
+class UdsTester:
+    def __init__(self, tp):
+        self.tp = tp
+
+    def request(self, payload, timeout=0.5, job_timeout=30.0, quiet=False):
+        """Send a request, ride out 7F xx 78 pending NRCs, return the final
+        response. Raises with a readable message on timeout or negative."""
+        self.tp.send(payload)
+        deadline = time.time() + job_timeout
+        while True:
+            rsp = self.tp.recv(timeout=min(timeout, max(0.05, deadline - time.time())))
+            if rsp is None:
+                raise TimeoutError("no response to %s"
+                                   % " ".join("%02X" % b for b in payload[:4]))
+            if rsp[0] == 0x7F and len(rsp) >= 3 and rsp[2] == 0x78:
+                if not quiet:
+                    log("    pending (job running)...")
+                continue
+            if rsp[0] == 0x7F:
+                raise RuntimeError("request %s rejected: %s"
+                                   % (" ".join("%02X" % b for b in payload[:4]),
+                                      nrc_desc(rsp)))
+            return rsp
+
+    def expect(self, payload, expected_head, **kwargs):
+        rsp = self.request(payload, **kwargs)
+        if list(rsp[:len(expected_head)]) != list(expected_head):
+            raise RuntimeError("unexpected response %s, wanted %s"
+                               % (nrc_desc(rsp),
+                                  " ".join("%02X" % b for b in expected_head)))
+        return rsp
+
+
+def enter_flash_session(u):
+    """10 02 works from both worlds: Boot answers 50 02 directly, the App
+    resets silently and the Boot announces the 50 02 after the reset."""
+    log("[1] entering programming session (10 02)...")
+    u.tp.send([0x10, 0x02])
+    deadline = time.time() + 6.0     # covers app reset + boot init + announce
+    while time.time() < deadline:
+        rsp = u.tp.recv(timeout=min(0.5, deadline - time.time()))
+        if rsp is None:
+            continue
+        if list(rsp[:2]) == [0x50, 0x02]:
+            log("    in programming session (50 02)")
+            return
+        if rsp[0] == 0x7F:
+            raise RuntimeError("session entry refused: %s" % nrc_desc(rsp))
+    raise TimeoutError("no 50 02 - is the board on the bus with Boot running?")
+
+
+def download(u, addr, data, label):
+    """34/36/37 download with block counters. The advertised maxNumberOfBlock
+    length covers the whole 36 message (SID + counter + data), and the ECU's
+    FF parser only accepts the 12-bit length form, so the data chunk is
+    max_msg - 2 (classic ISO-TP caps the message at 4095 anyway)."""
+    rsp = u.expect([0x34, 0x44] + be32(addr) + be32(len(data)), [0x74])
+    max_msg = (rsp[2] << 8) | rsp[3] if len(rsp) >= 4 else 4095
+    chunk_size = max_msg - 2
+    log("    74 accepted, max message = %d, chunk = %d bytes"
+        % (max_msg, chunk_size))
+    counter = 1
+    total = len(data)
+    done = 0
+    while done < total:
+        chunk = data[done:done + chunk_size]
+        rsp = u.expect([0x36, counter] + list(chunk), [0x76, counter],
+                       timeout=1.0, quiet=True)
+        done += len(chunk)
+        counter = (counter + 1) & 0xFF
+        if (done // chunk_size) % 16 == 0 or done >= total:
+            log("    %s: %d / %d bytes" % (label, done, total))
+    u.expect([0x37], [0x77], quiet=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="QSAR UDS flashing tester")
+    ap.add_argument("--interface", default="pcan", help="python-can interface")
+    ap.add_argument("--channel", default="PCAN_USBBUS1")
+    ap.add_argument("--bitrate", type=int, default=500000)
+    ap.add_argument("--app", default="cmake/build/S32K144_QSAR.hex")
+    ap.add_argument("--driver", default="cmake/build/S32K144_FlashDriver.bin")
+    ap.add_argument("--skip-dep", action="store_true",
+                    help="skip the 0xFF01 dependency routine")
+    args = ap.parse_args()
+
+    span = build_app_span(args.app)
+    with open(args.driver, "rb") as f:
+        driver = f.read()
+    if not (DRV_MIN <= len(driver) <= DRV_MAX):
+        raise ValueError("driver image size %d out of [%#x, %#x]"
+                         % (len(driver), DRV_MIN, DRV_MAX))
+    log("driver image: %d bytes" % len(driver))
+
+    import can
+    bus = can.Bus(interface=args.interface, channel=args.channel,
+                  bitrate=args.bitrate)
+    u = UdsTester(IsoTp(bus))
+    log("bus open: %s %s @ %d" % (args.interface, args.channel, args.bitrate))
+
+    enter_flash_session(u)
+
+    # ---- flash driver into SRAM, checksum, start (arms the session)
+    log("[2] downloading RAM flash driver to 0x1FFF8800...")
+    try:
+        download(u, DRV_BASE, driver, "driver")
+    except RuntimeError as exc:
+        if "0x24" in str(exc):
+            log("    driver already armed (NRC 0x24) - reusing the session")
+        else:
+            raise
+    log("[3] checksum + start driver...")
+    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(DRV_BASE)
+             + be32(len(driver)) + be32(zlib.crc32(driver) & 0xFFFFFFFF),
+             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=30)
+    u.expect([0x31, 0x01, 0xFF, 0x02], [0x71, 0x01, 0xFF, 0x02, 0x00])
+    log("    driver started, session armed")
+
+    # ---- erase the exact span, download it back (erase ledger contract)
+    log("[4] erasing App region 0x%X..0x%X..." % (APP_BASE, APP_END - 1))
+    u.expect([0x31, 0x01, 0xFF, 0x00, 0x44] + be32(APP_BASE) + be32(APP_SPAN),
+             [0x71, 0x01, 0xFF, 0x00, 0x00], job_timeout=60)
+    log("[5] downloading App span (%d bytes)..." % APP_SPAN)
+    download(u, APP_BASE, span, "app")
+
+    # ---- verify, then hand over to the new image
+    log("[6] checksum + dependency check...")
+    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(APP_BASE)
+             + be32(APP_SPAN) + be32(zlib.crc32(span) & 0xFFFFFFFF),
+             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=60)
+    if not args.skip_dep:
+        u.expect([0x31, 0x01, 0xFF, 0x01], [0x71, 0x01, 0xFF, 0x01, 0x00],
+                 job_timeout=60)
+    log("[7] resetting (11 01) - Boot will CRC-validate and jump...")
+    u.expect([0x11, 0x01], [0x51, 0x01])
+    log("DONE - new App flashed and released")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        log("FAILED: %s" % exc)
+        sys.exit(1)
