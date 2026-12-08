@@ -925,7 +925,7 @@ void Fl_ProcessRequestDownload(const uint8* request, uint16 length)
     Fl_CallResultType callResult;
     uint8 response[4U];
 
-    if(length != 11U)
+    if(length != 10U)   /*34 44 addr(4) size(4) - the 0x44 rides at request[1]*/
     {
         Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
         return;

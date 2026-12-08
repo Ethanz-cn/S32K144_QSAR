@@ -17,6 +17,7 @@
 #include "Fl.h"
 #include "Crc32.h"
 #include "AppImageInfo.h"
+#include "Dio.h"
 #include "oled.h"
 #include "S32K144.h"
 
@@ -103,6 +104,7 @@ int main(void)
     uint8 udsSession = UDS_SESSION_DEFAULT;
     boolean suppressResponse = FALSE;
     boolean flashingHandover = FALSE;
+    boolean flashingMode = FALSE;
 
     /*Core clock + pins + CAN0 + Gpt + I2c from the Boot-owned MCAL slice*/
     Boot_InitMcal();
@@ -115,25 +117,23 @@ int main(void)
     programmed (default session, no unsolicited response on the bus).
     Handshake check runs BEFORE any OLED traffic: the OLED driver issues a
     separate 2-byte I2c transaction per command/data byte, so oled_init()
-    plus the strings cost seconds at the configured bus speed - and the
-    tester of a flashing handover is already waiting for the 50 02*/
+    plus the strings cost seconds at the configured bus speed. Only the
+    normal jump path pays that (display up, then jump) - the flashing
+    paths skip the OLED entirely and indicate on the four user LEDs,
+    because a flashing session must be bus-responsive right away*/
     if((BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC) ||
        (BOOT_HANDSHAKE->cmd != BOOT_CMD_ENTER_FLASHING))
     {
-        oled_init();
-        oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
         if(Boot_IsAppValid() == TRUE)
         {
+            oled_init();
+            oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
             oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
             Boot_JumpToApp();   /*returns only when the image fails SP/PC*/
         }
-        else
-        {
-            /*blank or corrupted image (or a failed CRC): stay here and
-            offer the flashing session - that is how a blank ECU gets
-            programmed and how a broken download self-recovers*/
-            oled_show_string(0, 3, (uint8_t *)"No valid App  ", 16, 0);
-        }
+        /*blank or corrupted image (or a failed CRC): stay here and offer
+        the flashing session - that is how a blank ECU gets programmed and
+        how a broken download self-recovers*/
     }
     else
     {
@@ -151,6 +151,12 @@ int main(void)
         flashingHandover = TRUE;
     }
 
+    /*every path reaching this line is a flashing session (the valid-App
+    path jumped and never returns): the four user LEDs toggle in the main
+    loop instead of the OLED - a flashing session must be bus-responsive
+    right away, and the OLED costs seconds on the slow I2c*/
+    flashingMode = TRUE;
+
     /*UDS flashing session: the shared CanIf/CanTp/Uds services run on
     CAN0 (7e0/7e8). Uds_MainFunction must execute at its configured 5ms
     cadence (UDS_MAIN_FUNCTION_PERIOD_MS), so the loop polls the Gpt 5ms
@@ -160,7 +166,7 @@ int main(void)
     the P3 timer armed; only an App handover announces the 50 02 the
     App deferred to this image, and only when not suppressed. One direct
     Uds_MainFunction pass flushes the queued frame onto the bus right
-    here - milliseconds after the reset, before any OLED drawing below*/
+    here - the main loop starts on the very next line*/
     Flex_CanRxQueueInit();
     Uds_Init(UDS_ROLE_BOOT, udsSession);
     if((flashingHandover == TRUE) && (suppressResponse == FALSE))
@@ -168,16 +174,6 @@ int main(void)
         Uds_AnnounceSession(Uds_GetSession());
     }
     Uds_MainFunction();
-
-    /*OLED status screen (I2c SSD1306), deliberately AFTER the announce
-    flush: the handover path has no display up yet, the blank-App
-    fall-through path just gets its screen redrawn*/
-    if(flashingHandover == TRUE)
-    {
-        oled_init();
-        oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
-    }
-    oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
     /*this image carries NO flash backend: the session starts unbound and
     the tester arms it by downloading the RAM flash driver (0x34/0x36/0x37
@@ -213,6 +209,22 @@ int main(void)
             {
                 lastTick = gBootTick5ms;
                 Uds_MainFunction();
+                /*flashing-mode indicator: chase pattern on the four user
+                LEDs (Dio channels MCU_LED_1..4) - exactly one lit per step,
+                rotating LED1 -> LED2 -> LED3 -> LED4 on a 250ms cadence*/
+                if((flashingMode == TRUE) && ((lastTick % 50U) == 0U))
+                {
+                    static uint8 ledStep = 0U;
+                    Dio_WriteChannel(DioConf_DioChannel_MCU_LED_1,
+                                     ((ledStep == 0U) ? STD_ON : STD_OFF));
+                    Dio_WriteChannel(DioConf_DioChannel_MCU_LED_2,
+                                     ((ledStep == 1U) ? STD_ON : STD_OFF));
+                    Dio_WriteChannel(DioConf_DioChannel_MCU_LED_3,
+                                     ((ledStep == 2U) ? STD_ON : STD_OFF));
+                    Dio_WriteChannel(DioConf_DioChannel_MCU_LED_4,
+                                     ((ledStep == 3U) ? STD_ON : STD_OFF));
+                    ledStep = (uint8)((ledStep + 1U) % 4U);
+                }
             }
         }
     }

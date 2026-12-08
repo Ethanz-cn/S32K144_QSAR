@@ -12,6 +12,7 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 | Real-Time OS       | FreeRTOS 202604.00 LTS                     |
 | CMake              | 4.3.4                                      |
 | Ninja              | 1.13.2                                     |
+| PC Flashing Tool   | Python 3.12 / python-can 4.6.1 / PCAN-Basic driver 5.1.5 |
 
 ## Software Architecture
 
@@ -175,22 +176,52 @@ Notes:
 ### PC-side flashing tool
 
 The whole sequence above is automated by `tools/flash_app.py` (python-can based, PEAK PCAN by
-default; other adapters via `--interface/--channel/--bitrate`):
+default; other adapters via `--interface/--channel/--bitrate`), wrapped by two one-click batches:
 
-```
-pip install python-can
-python tools/flash_app.py --app cmake/build/S32K144_QSAR.hex --driver cmake/build/S32K144_FlashDriver.bin
-```
+| Batch | Intended scene |
+| ------------------------------ | ------------------------------------------------------------- |
+| `tools\flash_app_from_boot.bat` | board parked in / expected to fall into the Boot flashing session |
+| `tools\flash_app_running.bat` | App is running, upgrade via the handover |
 
-What the tool does beyond sending the frames:
+Both batches run the same `--mode auto` flow and are functionally identical: the tool probes
+`10 03` first and routes by itself. A running App answers `50 03` (it requires the extended
+session before handing over - default -> programming alone is NRC 0x24) and is then sent
+`10 02`, which makes it reset silently while the Boot announces `50 02`. A parked Boot refuses
+`10 03` with NRC 0x12 and answers a plain `10 02` directly. The App world / Boot world probe
+repeats for a few seconds, so a handover started while the App is still booting is tolerated.
+
+Tool requirements (as validated on the reference setup):
+
+| Component | Version |
+| ----------------------------- | ------------------------------------------------------- |
+| Python | 3.12 (anything 3.8+ should work) |
+| python-can | 4.6.1 (`pip install python-can`, the only dependency) |
+| PEAN PCAN driver setup | 5.1.5 (`PeakOemDrv.exe`): kernel driver `PCAN_USB` 5.1.5.20130 + user-mode `PCANBasic.dll` 5.x into System32 |
+| Adapter | PEAK PCAN-USB (USB VID 0x0C72 PID 0x000C; PEAN-compatible clones work with the matching driver) |
+| Bus | CAN0, 500 kbit/s classic, physical 0x7E0 / 0x7E8 |
+
+The driver setup installs both halves of the API (kernel + DLL) as a matched pair - do not
+mix a `PCANBasic.dll` from a different API generation with an older kernel driver, they fail
+to enumerate (`PCANBasic.dll` 4.7 vs kernel 3.4 was exactly this trap). If the DLL is ever
+missing from System32, a copy may be dropped at `tools/PCAN/PCANBasic.dll` as a fallback;
+the script prefers the system copy whenever it exists.
+
+Behavior beyond sending the frames:
 
 - rebuilds the full 442368-byte App span from the patched `S32K144_QSAR.hex` (gaps filled 0xFF,
   `AppImageInfo` block included) and **self-checks the patched CRC against the reconstructed span
   before touching the bus** - the same validation `Boot_IsAppValid()` applies after the reset;
 - chunks the 0x36 messages to the advertised limit (4095 bytes incl. SID + counter = 4093 data
-  bytes), honors FC block size / STmin, and rides out NRC 0x78 pending responses during erase,
-  checksum and dependency jobs;
-- detects an already-armed driver on re-runs (NRC 0x24) and resumes with the erase stage;
+  bytes), honors FC block size / STmin, and rides out NRC 0x78 pendings with a per-wait window
+  (1.5 s) wider than the ECU's 1 s pending-repeat period;
+- resends a block whose flow control frame was lost on the bus (the ECU re-accepts a new
+  first frame unconditionally, so the block self-heals);
+- stale-session recovery: `34` refused with NRC 0x24 (armed driver left over from an
+  interrupted run) triggers `11 01`, re-entry, and one full retry - the reset lands on the
+  App if valid (hand over again) or the flashing session, both clean;
+- while the flashing session is up the board shows a 4-LED chase pattern (PTD16/15/1/0,
+  250 ms per step) - the OLED is reserved for the normal jump path, where its seconds-long
+  I2c draw would stall the bus-responsive flashing session;
 - prints every step and maps negative responses to NRC names for easy correlation with `Fl.c`.
 
 ## Debugging Environment

@@ -41,12 +41,31 @@ Other adapters: --interface/--channel/--bitrate are passed to python-can
 """
 
 import argparse
+import os
 import struct
 import sys
 import time
 import zlib
 
 import can
+
+
+def prime_pcan_library():
+    """python-can loads PCANBasic.dll via ctypes.util.find_library, which
+    scans PATH. A DLL installed by the PEAN driver setup (System32) always
+    matches the running kernel driver - prefer it. Only when no system copy
+    exists do we fall back to the copy kept next to this script (tools/PCAN/)
+    by prepending its folder to PATH. Never shadow a matched system pair."""
+    windir = os.environ.get("SystemRoot", r"C:\Windows")
+    for sysdir in (os.path.join(windir, "System32"), os.path.join(windir, "SysWOW64")):
+        if os.path.isfile(os.path.join(sysdir, "PCANBasic.dll")):
+            return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidate = os.path.join(here, "PCAN", "PCANBasic.dll")
+    if os.path.isfile(candidate):
+        os.environ["PATH"] = os.path.dirname(candidate) + os.pathsep + os.environ.get("PATH", "")
+        return candidate
+    return None
 
 # ---------------------------------------------------------------- constants
 REQ_ID = 0x7E0
@@ -166,10 +185,13 @@ class IsoTp:
     """Tester-side transport. TX: SF/FF/CF with FC honoring (BS/STmin).
     RX: single frames only (all protocol responses are <= 7 bytes)."""
 
-    def __init__(self, bus, req_id=REQ_ID, rsp_id=RSP_ID):
+    def __init__(self, bus, req_id=REQ_ID, rsp_id=RSP_ID, min_stmin_s=0.0):
         self.bus = bus
         self.req_id = req_id
         self.rsp_id = rsp_id
+        self.min_stmin_s = min_stmin_s   # tester-side pacing floor (ISO-legal:
+                                         # the advertised STmin is a minimum)
+        self.fc_retry_count = 0
 
     def _send_frame(self, data):
         self.bus.send(can.Message(
@@ -184,8 +206,22 @@ class IsoTp:
             return (stmin - 0xF0) / 10000.0
         return 0.0
 
-    def send(self, payload):
-        """Send a request payload (<= 4095 bytes) as SF or FF+CFs."""
+    def send(self, payload, fc_retries=2):
+        """Send a request payload (<= 4095 bytes) as SF or FF+CFs. If the FC
+        never shows up, the whole payload is resent: the ECU re-accepts a new
+        FF unconditionally (CanTp_ProcessFirstFrame has no state gate), so a
+        lost or double-confirmed FC on the ECU side self-heals here."""
+        for attempt in range(fc_retries + 1):
+            try:
+                self._send_once(payload)
+                return
+            except TimeoutError:
+                if attempt == fc_retries:
+                    raise
+                self.fc_retry_count += 1
+                time.sleep(0.05)
+
+    def _send_once(self, payload):
         if len(payload) <= 7:
             frame = [0x00 | len(payload)] + list(payload)
             self._send_frame(frame + [0xFF] * (8 - len(frame)))
@@ -200,7 +236,7 @@ class IsoTp:
         sent_in_block = 0
         while offset < len(payload):
             if sent_in_block > 0:
-                time.sleep(self._stmin_seconds(stmin))
+                time.sleep(max(self._stmin_seconds(stmin), self.min_stmin_s))
             chunk = payload[offset:offset + 7]
             frame = [0x20 | (sn & 0x0F)] + list(chunk)
             self._send_frame(frame + [0xFF] * (8 - len(frame)))
@@ -229,12 +265,17 @@ class IsoTp:
         raise TimeoutError("no flow control frame from ECU")
 
     def recv(self, timeout):
-        """Receive one single-frame response payload, or None on timeout."""
+        """Receive one single-frame response payload, or None on timeout.
+        The full window is honored even when bus.recv returns immediately
+        (non-blocking backends): an empty read must not end the wait early."""
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            msg = self.bus.recv(timeout=deadline - time.time())
-            if msg is None:
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
                 return None
+            msg = self.bus.recv(timeout=remaining)
+            if msg is None:
+                continue
             if msg.arbitration_id != self.rsp_id:
                 continue
             d = list(msg.data)
@@ -244,7 +285,6 @@ class IsoTp:
             # if one ever shows up, release it with a continue FC
             if (d[0] >> 4) == 0x1:
                 self._send_frame([0x30, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
-        return None
 
 
 # ----------------------------------------------------------------- UDS app
@@ -265,6 +305,10 @@ class UdsTester:
             if rsp[0] == 0x7F and len(rsp) >= 3 and rsp[2] == 0x78:
                 if not quiet:
                     log("    pending (job running)...")
+                # the ECU repeats the pending NRC every ~1s
+                # (UDS_PENDING_REPEAT_PERIOD_MS): widen the per-recv window
+                # so the silence between two 78s is always covered
+                timeout = max(timeout, 1.5)
                 continue
             if rsp[0] == 0x7F:
                 raise RuntimeError("request %s rejected: %s"
@@ -281,11 +325,58 @@ class UdsTester:
         return rsp
 
 
-def enter_flash_session(u):
-    """10 02 works from both worlds: Boot answers 50 02 directly, the App
-    resets silently and the Boot announces the 50 02 after the reset."""
-    log("[1] entering programming session (10 02)...")
-    u.tp.send([0x10, 0x02])
+def reset_ecu(u):
+    """11 01 first: whatever state the board is in (armed driver, half-closed
+    download, running App), a reset brings it to a known place - the App if
+    valid, the flashing session otherwise. The response precedes the reset."""
+    log("[0] resetting the ECU (11 01) for a clean start...")
+    u.tp.send([0x11, 0x01])
+    deadline = time.time() + 1.0
+    while time.time() < deadline:
+        rsp = u.tp.recv(timeout=min(0.3, deadline - time.time()))
+        if rsp is not None and list(rsp[:2]) == [0x51, 0x01]:
+            break
+    time.sleep(1.0)   # board reset + Boot init (no OLED on the flashing paths)
+
+
+def enter_flash_session(u, mode="auto"):
+    """Enter the Boot programming session.
+
+    auto/app: probe with 10 03 first. A running App answers 50 03 (it needs
+    the extended session before handing over - default->programming alone is
+    NRC 0x24), then 10 02 makes it write the handshake and reset silently
+    while the Boot announces the 50 02 after restart. A parked Boot refuses
+    10 03 with NRC 0x12; a plain 10 02 then answers 50 02 directly. Silence
+    means the App is still coming up (its OLED path costs seconds) - keep
+    probing for a while before concluding.
+    boot: skip the probe (board known to sit in the Boot flashing session)."""
+    log("[1] entering programming session...")
+
+    if mode != "boot":
+        deadline = time.time() + 8.0
+        routed = False
+        while time.time() < deadline and not routed:
+            u.tp.send([0x10, 0x03])
+            rsp = u.tp.recv(timeout=0.5)
+            if rsp is not None and list(rsp[:2]) == [0x50, 0x03]:
+                log("    App alive (50 03) - handing over to Boot (10 02)")
+                u.tp.send([0x10, 0x02])
+                routed = True
+            elif rsp is not None and rsp[0] == 0x7F:
+                if mode == "app":
+                    raise RuntimeError("no App answering 10 03: %s" % nrc_desc(rsp))
+                log("    probe refused (%s) - talking to the Boot directly" % nrc_desc(rsp))
+                u.tp.send([0x10, 0x02])
+                routed = True
+            # silence (App still resetting/drawing): re-probe until deadline
+        if not routed:
+            if mode == "app":
+                raise TimeoutError("no answer to 10 03 - is the App running?")
+            log("    no answer to 10 03 - trying the Boot directly")
+            u.tp.send([0x10, 0x02])
+    else:
+        u.tp.send([0x10, 0x02])
+
     deadline = time.time() + 6.0     # covers app reset + boot init + announce
     while time.time() < deadline:
         rsp = u.tp.recv(timeout=min(0.5, deadline - time.time()))
@@ -332,6 +423,14 @@ def main():
     ap.add_argument("--driver", default="cmake/build/S32K144_FlashDriver.bin")
     ap.add_argument("--skip-dep", action="store_true",
                     help="skip the 0xFF01 dependency routine")
+    ap.add_argument("--stmin-ms", type=float, default=0.0,
+                    help="tester-side pacing floor between consecutive frames "
+                         "in ms (the advertised STmin is a minimum - pacing "
+                         "slower is always legal)")
+    ap.add_argument("--mode", default="auto", choices=["auto", "boot", "app"],
+                    help="session entry: auto = probe 10 03 (App world vs Boot "
+                         "world); boot = board parked in the Boot flashing "
+                         "session; app = a running App must answer the handover")
     args = ap.parse_args()
 
     span = build_app_span(args.app)
@@ -343,22 +442,42 @@ def main():
     log("driver image: %d bytes" % len(driver))
 
     import can
+    dll = prime_pcan_library()
+    if dll:
+        log("PCANBasic.dll (local fallback): %s" % dll)
     bus = can.Bus(interface=args.interface, channel=args.channel,
                   bitrate=args.bitrate)
-    u = UdsTester(IsoTp(bus))
+    u = UdsTester(IsoTp(bus, min_stmin_s=args.stmin_ms / 1000.0))
     log("bus open: %s %s @ %d" % (args.interface, args.channel, args.bitrate))
+    if args.stmin_ms > 0:
+        log("tester pacing floor: %.1f ms between consecutive frames" % args.stmin_ms)
 
-    enter_flash_session(u)
+    try:
+        run_flashing(u, args, driver, span)
+    finally:
+        bus.shutdown()
 
-    # ---- flash driver into SRAM, checksum, start (arms the session)
+
+def run_flashing(u, args, driver, span):
+    enter_flash_session(u, mode=args.mode)
+
+    # ---- flash driver into SRAM, checksum, start (arms the session).
+    # 0x24 on the 34 means the ECU is in a stale session (armed driver from
+    # a previous run, or a half-closed download). 11 01 clears it: the reset
+    # lands on the App if valid (hand over again) or the flashing session -
+    # both are clean, so the full flow simply restarts once.
     log("[2] downloading RAM flash driver to 0x1FFF8800...")
     try:
         download(u, DRV_BASE, driver, "driver")
     except RuntimeError as exc:
-        if "0x24" in str(exc):
-            log("    driver already armed (NRC 0x24) - reusing the session")
-        else:
+        if "0x24" not in str(exc):
             raise
+        log("    34 refused (0x24) - stale session: recovering via 11 01")
+        reset_ecu(u)
+        enter_flash_session(u, mode="auto")
+        log("[2] retrying RAM flash driver download...")
+        download(u, DRV_BASE, driver, "driver")   # fresh session: must pass
+
     log("[3] checksum + start driver...")
     u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(DRV_BASE)
              + be32(len(driver)) + be32(zlib.crc32(driver) & 0xFFFFFFFF),
@@ -383,7 +502,7 @@ def main():
                  job_timeout=60)
     log("[7] resetting (11 01) - Boot will CRC-validate and jump...")
     u.expect([0x11, 0x01], [0x51, 0x01])
-    log("DONE - new App flashed and released")
+    log("DONE - new App flashed and released (FC retries: %d)" % u.tp.fc_retry_count)
 
 
 if __name__ == "__main__":

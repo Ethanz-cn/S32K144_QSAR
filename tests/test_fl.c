@@ -645,6 +645,43 @@ static void test_driver_download_refused_when_armed(void)
     TF_ASSERT_EQ(nrc, UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR);
 }
 
+/*the 0x34 wire length gate: 34 44 addr(4) size(4) = exactly 10 bytes. This is
+the bus-level entry the host suite never exercised (all download cases call
+Fl_DownloadRequest directly) - the first real board flagged it with NRC 0x13.
+Address-independent by design: the host build redirects FLASH_DRIVER_BASE
+into process memory, so a wire 0x1FFF8800 cannot resolve here - a length-pass
+10-byte request is followed one layer deeper via the format byte (0x31).*/
+static void test_request_download_wire_length(void)
+{
+    uint8 req[11U];
+    uint32 i;
+
+    fl_setup(FALSE);
+    for(i = 0U; i < 11U; i++) { req[i] = 0U; }
+    req[0U] = 0x34U;
+    req[1U] = 0x44U;
+
+    /*9 and 11 bytes: rejected with NRC 0x13, session stays clean*/
+    CanStub_TxReset();
+    Fl_ProcessRequestDownload(req, 11U);
+    fl_pump(2);   /*responses leave on the next CanTp/Uds mainfunction tick*/
+    TF_ASSERT_MEM(CanStub_TxFrame(0),
+                  ((const uint8[]){0x03U, 0x7FU, 0x34U, 0x13U, 0U, 0U, 0U, 0U}), 4U);
+    Fl_ProcessRequestDownload(req, 9U);
+    fl_pump(2);
+    TF_ASSERT_MEM(CanStub_TxFrame(0),
+                  ((const uint8[]){0x03U, 0x7FU, 0x34U, 0x13U, 0U, 0U, 0U, 0U}), 4U);
+
+    /*exactly 10 bytes pass the length gate; a wrong format byte then trips
+    the next layer (0x31), proving the request walked past the length check*/
+    req[1U] = 0x45U;
+    CanStub_TxReset();
+    Fl_ProcessRequestDownload(req, 10U);
+    fl_pump(2);
+    TF_ASSERT_MEM(CanStub_TxFrame(0),
+                  ((const uint8[]){0x03U, 0x7FU, 0x34U, 0x31U, 0U, 0U, 0U, 0U}), 4U);
+}
+
 static const tf_case gCases[] =
 {
     {"fl/erase without bound driver -> NRC 0x22", test_erase_without_driver_rejected},
@@ -659,6 +696,7 @@ static const tf_case gCases[] =
     {"fl/driver start rejects corrupted image", test_driver_start_rejects_corrupted_image},
     {"fl/driver start rejects size mismatch", test_driver_start_rejects_size_mismatch},
     {"fl/driver download refused once armed", test_driver_download_refused_when_armed},
+    {"fl/0x34 wire length gate (9/11B -> NRC 0x13)", test_request_download_wire_length},
 };
 
 int run_fl_tests(void)
