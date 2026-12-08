@@ -79,6 +79,12 @@ tests), which is why it lives outside the uint32 header: the driver
 exports it, the Boot reads it once at 0xFF02 and never patches it.*/
 #define FLASH_DRIVER_APIREF_OFFSET (FLASH_DRIVER_INFO_SIZE)
 
+/*the field offsets above are the patch_crc.py byte contract - a widened
+uint32 (unsigned long on LP64 hosts) must fail the build here, not the
+0xFF02 validation on the target*/
+_Static_assert(sizeof(FlashDriverInfoType) == FLASH_DRIVER_INFO_SIZE,
+               "FlashDriverInfoType must stay 32 bytes (check typedefs.h uint32)");
+
 typedef struct
 {
     const FlsDrv_ApiType* api;   /*points into the driver's own .rodata*/

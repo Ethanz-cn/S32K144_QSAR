@@ -49,4 +49,9 @@ typedef struct
     uint32 reserved[3];
 } AppImageInfoType;
 
+/*the block is addressed/crc-patched at fixed byte offsets (patch_crc.py) -
+a widened uint32 (unsigned long on LP64 hosts) must fail the build here*/
+_Static_assert(sizeof(AppImageInfoType) <= APP_IMAGE_INFO_SIZE,
+               "AppImageInfoType must fit the 32-byte metadata block (check typedefs.h uint32)");
+
 #endif /* APP_IMAGE_INFO_H */

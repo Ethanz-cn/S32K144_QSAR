@@ -50,7 +50,11 @@ typedef unsigned short uint16;
 *        32 bit
 * @implements uint32_type
 */
-typedef unsigned long uint32;
+/*unsigned int, NOT unsigned long: long is 8 bytes on LP64 hosts (Linux CI),
+which silently widens every fixed-layout uint32 struct (FlashDriverInfoType,
+AppImageInfoType). unsigned int is 32 bit on the ARM target and on every
+host build (LLP64 and LP64 alike).*/
+typedef unsigned int uint32;
 
 /** 
 * @brief Unsigned 64 bit integer with range of 0..18446744073709551615 (0x0000000000000000..0xFFFFFFFFFFFFFFFF)-
@@ -79,7 +83,7 @@ typedef signed short sint16;
 *        31 bit + 1 sign bit 
 * @implements sint32_type
 */
-typedef signed long sint32;
+typedef signed int sint32; /*see the uint32 note: long is 8 bytes on LP64 hosts*/
 
 /** 
 * @brief Signed 64 bit integer with range of -9223372036854775808..9223372036854775807 (0x8000000000000000..0x7FFFFFFFFFFFFFFF )- 
