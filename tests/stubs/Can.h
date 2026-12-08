@@ -39,5 +39,6 @@ uint16 CanStub_TxCaptured(void);                /*number of frames captured*/
 const uint8* CanStub_TxFrame(uint16 index);     /*full 8-byte frame payload*/
 Can_IdType CanStub_TxId(uint16 index);          /*CAN id of frame index*/
 void CanStub_TxReset(void);                     /*drop all captured frames*/
+void CanStub_TxConfirmPending(void);            /*run the TX-done ISR for every frame on the bus (CanIf -> CanTp -> Uds confirmation chain)*/
 
 #endif /* CAN_H_STUB_H */

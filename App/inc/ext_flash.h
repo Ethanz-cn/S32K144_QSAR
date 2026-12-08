@@ -28,7 +28,7 @@ Std_ReturnType ExtFlash_Write(uint32 addr, const uint8* buf, uint16 len);
 /*Erase one sector by number (0..2047 on W25Q64), yielding wait*/
 Std_ReturnType ExtFlash_EraseSector(uint32 sectorIdx);
 
-/*----calibration-style validation, same pattern as Fls_Test----*/
+/*----calibration-style validation, debugger-driven test harness----*/
 
 /* gW25qTestMode : 0 = idle, 1 = write test (erase+program pattern),
                    2 = read + verify test (auto-cleared after the job runs)

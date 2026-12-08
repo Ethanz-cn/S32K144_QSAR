@@ -8,7 +8,13 @@
 # -----------------------------------------------------------------------------
 
 # use Ninja as generator MinGW Makefiles
-set(CMAKE_MAKE_PROGRAM "C:/Users/78653/Desktop/embedded_software/tools/ninja-win/ninja.exe" CACHE INTERNAL "Path to ninja")
+# ninja: override with -DCMAKE_MAKE_PROGRAM=... ; falls back to PATH lookup
+find_program(NINJA_EXE ninja)
+if(NINJA_EXE)
+    set(CMAKE_MAKE_PROGRAM "${NINJA_EXE}" CACHE INTERNAL "Path to ninja")
+else()
+    set(CMAKE_MAKE_PROGRAM "C:/Users/78653/Desktop/embedded_software/tools/ninja-win/ninja.exe" CACHE INTERNAL "Path to ninja")
+endif()
 set(CMAKE_GENERATOR "Ninja" CACHE INTERNAL "" FORCE)
 # do not check asm compiler
 set(CMAKE_ASM_COMPILER_ID_RUN TRUE CACHE INTERNAL "" FORCE)

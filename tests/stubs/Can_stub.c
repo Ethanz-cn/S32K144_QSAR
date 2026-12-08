@@ -9,6 +9,7 @@
 
 #include <string.h>
 #include "Can.h"
+#include "Manual_CanIf.h"
 
 #define CAN_STUB_MAX_FRAMES 64U
 
@@ -20,6 +21,7 @@ typedef struct
 
 static CanStub_FrameType gCaptured[CAN_STUB_MAX_FRAMES];
 static uint16 gCapturedCount = 0U;
+static uint16 gConfirmedCount = 0U;   /*frames already TX-confirmed*/
 
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType* PduInfoPtr)
 {
@@ -65,4 +67,16 @@ void CanStub_TxReset(void)
 {
     (void)memset(gCaptured, 0, sizeof(gCaptured));
     gCapturedCount = 0U;
+    gConfirmedCount = 0U;
+}
+
+void CanStub_TxConfirmPending(void)
+{
+    /*every frame that reached the bus gets its TX-done interrupt: route
+    CanIf -> CanTp -> Uds exactly like the CAN ISR in the firmware*/
+    while(gConfirmedCount < gCapturedCount)
+    {
+        gConfirmedCount++;
+        CanIf_TxConfirmation(Pdu_Tx_Uds);
+    }
 }

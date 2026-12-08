@@ -13,6 +13,10 @@
 
 #include "api.h"
 
+/*TRUE when the App image metadata (magic + build-time whole-image CRC,
+ * Common/AppImageInfo.h) validates against the flash content*/
+boolean Boot_IsAppValid(void);
+
 void Boot_JumpToApp(void);
 
 #endif

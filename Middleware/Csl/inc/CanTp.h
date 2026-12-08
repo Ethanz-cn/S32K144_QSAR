@@ -28,6 +28,13 @@
 
 /* CanTP Configuration */
 #define CAN_TP_MAX_DATA_LEN     4095U  /* Maximum transport data length */
+/*buffer allocation is asymmetric: the RX side must hold the largest
+request (0x36 flashing blocks), the TX side only ever carries small
+responses (largest: 62 <did> + data, 20 bytes for the VIN) - keeping TX
+small frees ~4KB of SRAM_U in the Boot image. The downloadable RAM flash
+driver lives in SRAM_L (Common/FlashDriverInfo.h tracks that area)*/
+#define CAN_TP_RX_DATA_LEN      CAN_TP_MAX_DATA_LEN
+#define CAN_TP_TX_DATA_LEN      64U
 #define CAN_TP_SF_DL_MAX        7U     /* Single Frame data length max */
 #define CAN_TP_BS                 0U   /* Unlimited CFs after one FC */
 #define CAN_TP_STMIN            0x00U  /* Minimum separation time */

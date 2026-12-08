@@ -34,9 +34,10 @@ add_definitions(
 set(asm_startup_file "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
 SET_SOURCE_FILES_PROPERTIES(${asm_startup_file} PROPERTIES LANGUAGE ASM)
 # memory map (Documents/Memory_Map.md): boot 0x0-0xFFFF / app 0x10000-0x7BFFF / fls test 0x7C000-0x7FFFF
-# both images are built in one pass; each target picks its own linker script
+# the three images are built in one pass; each target picks its own linker script
 set(app_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_app_flash.ld")
 set(boot_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_boot_flash.ld")
+set(flash_driver_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash_driver.ld")
 
 # global third-party library directory
 set(lib_folder "")
@@ -73,6 +74,10 @@ ENDMACRO()
 # strictly from the bottom up
 add_subdirectory(${ROOT_DIR}/Common Common_out)
 add_subdirectory(${ROOT_DIR}/Platform Platform_out)
+
+# Python: post-build CRC patcher for the App image metadata and the RAM
+# flash driver header (see cmake/scripts/patch_crc.py, modes "app"/"driver")
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_subdirectory(${ROOT_DIR}/Mcal Mcal_out)
 add_subdirectory(${ROOT_DIR}/Rtos Rtos_out)
 add_subdirectory(${ROOT_DIR}/Middleware Middleware_out)
@@ -85,6 +90,8 @@ include_directories(
 # ===================== dependency is established layer by layer from the top to bottom =====================
 set(all_module_libs
     App_lib
+
+    Common_lib
 
     -Wl,--whole-archive
     Middleware_lib
@@ -103,6 +110,10 @@ set(EXECUTABLE ${target_name}.elf)
 add_executable(${EXECUTABLE} ${asm_startup_file})
 # link script configuration
 target_link_options(${EXECUTABLE} PRIVATE -T ${app_link_script})
+# force image_info.o: the metadata block is never referenced by code, a
+# plain archive scan would drop it and the CRC field would never reach the
+# image (same pattern as the Boot's -u Fls_Flash_AccessCode)
+target_link_options(${EXECUTABLE} PRIVATE -Wl,-u,gAppImageInfo)
 # link all the static libraries of the sub-modules
 target_link_libraries(${EXECUTABLE} ${all_module_libs})
 
@@ -133,6 +144,9 @@ add_custom_command(TARGET ${EXECUTABLE}
         POST_BUILD
         COMMAND ${CMAKE_GSREC_TOOL} -O srec ${EXECUTABLE} ${target_name}.s19
         COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${EXECUTABLE} ${target_name}.hex
+        # whole-image CRC into the metadata block at 0x7BFE0 (AppImageInfo)
+        COMMAND ${Python3_EXECUTABLE} ${ROOT_DIR}/cmake/scripts/patch_crc.py app
+                ${CMAKE_BINARY_DIR}/${target_name}.s19 ${CMAKE_BINARY_DIR}/${target_name}.hex
         COMMAND echo [Work done! Generated ${target_name}.hex ${target_name}.s19])
 # =====================  generate the boot elf target =====================
 # bare-metal image: no Rtos, no App. Boot owns its MCAL slice (Boot/src/
@@ -147,17 +161,12 @@ add_executable(${BOOT_EXECUTABLE} ${asm_startup_file})
 target_link_options(${BOOT_EXECUTABLE} PRIVATE -T ${boot_link_script} -Wl,-Map,S32K144_Boot.map)
 target_link_libraries(${BOOT_EXECUTABLE}
     Boot_lib
+    Common_lib
     -Wl,--start-group
     Mcal_lib
     Middleware_lib
     -Wl,--end-group
     Platform_lib
-    # Force-load Fls_Ac.o: Fls_Flash_AccessCode is never referenced directly
-    # (the driver calls it through the RAM copy at FlsAcErase/FlsAcWrite), so
-    # a plain archive scan would drop Fls_Ac.o and the .acfls_code_rom section
-    # (Fls_ACEraseSize) would stay empty - the erase/program AC call would
-    # then jump into uninitialized SRAM.
-    -Wl,-u,Fls_Flash_AccessCode
 )
 
 add_custom_command(TARGET ${BOOT_EXECUTABLE}
@@ -170,3 +179,48 @@ add_custom_command(TARGET ${BOOT_EXECUTABLE}
         COMMAND ${CMAKE_GSREC_TOOL} -O srec ${BOOT_EXECUTABLE} S32K144_Boot.s19
         COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${BOOT_EXECUTABLE} S32K144_Boot.hex
         COMMAND echo [Work done! Generated S32K144_Boot.hex S32K144_Boot.s19])
+
+# =====================  generate the RAM flash driver elf target =====================
+# RAM image linked at FLASH_DRIVER_BASE (0x1FFF8800, see Common/FlashDriverInfo.h),
+# sources under Boot/FlashDriver: one translation unit + the MCAL Fls objects
+# pulled from Mcal_lib by --gc-sections (Fls.c/Fls_Flash.c/Fls_IPW.c/Fls_Ac.c +
+# generated config). The tester downloads the .bin via 0x34/0x36/0x37, the Boot
+# validates the header (magic + CRC, patched post-build below) and starts it
+# with routine 0xFF02. -nostartfiles: no crt0/startup - nothing resets into this
+# image, the Boot calls its API table directly; the driver clears its own .bss
+# on first init. NOT part of Boot_lib: Boot's glob only covers Boot/src.
+set(FLDRV_EXECUTABLE S32K144_FlashDriver.elf)
+add_executable(${FLDRV_EXECUTABLE} ${ROOT_DIR}/Boot/FlashDriver/src/fls_driver.c)
+target_include_directories(${FLDRV_EXECUTABLE} PRIVATE
+    ${ROOT_DIR}/Boot/FlashDriver/inc
+    ${MCAL_HEADER_DIRS}
+    ${PLATFORM_HEADER_DIRS}
+    ${COMMON_HEADER_DIRS}
+)
+# own map file: the toolchain LD_OPTIONS hardcodes -Map S32K144_QSAR.map
+target_link_options(${FLDRV_EXECUTABLE} PRIVATE -T ${flash_driver_link_script} -Wl,-Map,S32K144_FlashDriver.map)
+target_link_options(${FLDRV_EXECUTABLE} PRIVATE -nostartfiles)
+target_link_libraries(${FLDRV_EXECUTABLE}
+    Mcal_lib
+    # Force-load Fls_Ac.o: Fls_Flash_AccessCode is never referenced directly
+    # (Fls calls it through the RAM copy at FlsAcErase/FlsAcWrite), so a plain
+    # archive scan would drop Fls_Ac.o and the .acfls_code_rom section
+    # (Fls_ACEraseSize) would stay empty - the erase/program AC call would
+    # then jump into uninitialized SRAM.
+    -Wl,-u,Fls_Flash_AccessCode
+)
+
+add_custom_command(TARGET ${FLDRV_EXECUTABLE}
+        POST_BUILD
+        COMMAND ${CMAKE_GSIZE_TOOL} ${FLDRV_EXECUTABLE}
+        # .bin is the download artifact (contiguous, gap-free); .s19/.hex are
+        # patched as well for debug tooling but may carry address gaps
+        COMMAND ${CMAKE_GSREC_TOOL} -O binary ${FLDRV_EXECUTABLE} S32K144_FlashDriver.bin
+        COMMAND ${CMAKE_GSREC_TOOL} -O srec ${FLDRV_EXECUTABLE} S32K144_FlashDriver.s19
+        COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${FLDRV_EXECUTABLE} S32K144_FlashDriver.hex
+        # header crc32 + imageSize into bin/.s19/.hex (Common/FlashDriverInfo.h)
+        COMMAND ${Python3_EXECUTABLE} ${ROOT_DIR}/cmake/scripts/patch_crc.py driver
+                ${CMAKE_BINARY_DIR}/S32K144_FlashDriver.bin
+                ${CMAKE_BINARY_DIR}/S32K144_FlashDriver.s19
+                ${CMAKE_BINARY_DIR}/S32K144_FlashDriver.hex
+        COMMAND echo [Work done! Generated S32K144_FlashDriver.bin .hex .s19])

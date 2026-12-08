@@ -14,7 +14,9 @@
 #include "boot.h"
 #include "Boot_Handshake.h"
 #include "boot_mcal.h"
-#include "Fls_Test.h"
+#include "Fl.h"
+#include "Crc32.h"
+#include "AppImageInfo.h"
 #include "oled.h"
 #include "S32K144.h"
 
@@ -37,6 +39,32 @@ static inline void Boot_DisableIrq(void)
 static inline void Boot_SetMSP(uint32_t topOfStack)
 {
     __asm volatile ("msr msp, %0" :: "r" (topOfStack) : "memory");
+}
+
+/*App image validity (Common/AppImageInfo.h): metadata magic/version and
+the whole-image CRC the build patched into the info block. The SP/PC sanity
+checks in Boot_JumpToApp remain the final gate at the jump itself. A whole
+432KB CRC over the table-driven Crc32 costs well under 100ms - cheap enough
+to run on every reset, which also self-heals a stale "valid" flag (there is
+no persistent flag at all: metadata or nothing).*/
+boolean Boot_IsAppValid(void)
+{
+    const AppImageInfoType* meta = (const AppImageInfoType*)APP_IMAGE_INFO_ADDR;
+    uint32 state;
+    uint32 imageCrc;
+
+    if((meta->magic != APP_IMAGE_MAGIC) ||
+       (meta->version != APP_IMAGE_VERSION) ||
+       (meta->imageEnd != APP_IMAGE_INFO_ADDR))
+    {
+        return FALSE;
+    }
+
+    Crc32_Init(&state);
+    Crc32_Update(&state, (const uint8*)APP_IMAGE_BASE,
+                 (APP_IMAGE_INFO_ADDR - APP_IMAGE_BASE));
+    imageCrc = Crc32_Final(&state);
+    return (boolean)((imageCrc == meta->crc32) ? TRUE : FALSE);
 }
 
 /*Jump to the application: SP and reset vector live at the first 8 bytes of
@@ -94,8 +122,18 @@ int main(void)
     {
         oled_init();
         oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
-        oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
-        Boot_JumpToApp();   /*returns only when no valid App was found*/
+        if(Boot_IsAppValid() == TRUE)
+        {
+            oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
+            Boot_JumpToApp();   /*returns only when the image fails SP/PC*/
+        }
+        else
+        {
+            /*blank or corrupted image (or a failed CRC): stay here and
+            offer the flashing session - that is how a blank ECU gets
+            programmed and how a broken download self-recovers*/
+            oled_show_string(0, 3, (uint8_t *)"No valid App  ", 16, 0);
+        }
     }
     else
     {
@@ -141,23 +179,41 @@ int main(void)
     }
     oled_show_string(0, 3, (uint8_t *)"Flash mode    ", 16, 0);
 
+    /*this image carries NO flash backend: the session starts unbound and
+    the tester arms it by downloading the RAM flash driver (0x34/0x36/0x37
+    to FLASH_DRIVER_BASE, Common/FlashDriverInfo.h), checksumming (0x0202)
+    and starting it (0xFF02). Until then erase/transfer answer NRC 0x22*/
+    Fl_BindDriver(NULL_PTR);
+    Fl_InitSession();   /*download state machine + pending-cancel hook*/
+    /*the generic Uds layer dispatches 31/34/36/37 through registered
+    handlers: this image owns the flashing services, the App registers
+    nothing and answers them with NRC 0x11*/
+    {
+        const Uds_ServiceHandlerType flashingHandlers[4U] =
+        {
+            Fl_ProcessRoutineControl,
+            Fl_ProcessRequestDownload,
+            Fl_ProcessTransferData,
+            Fl_ProcessExitTransfer
+        };
+        Uds_SetFlashingHandlers(flashingHandlers);
+    }
+
     {
         uint32_t lastTick = gBootTick5ms;
 
         for(;;)
         {
+            /*pump the download jobs every pass (driver write/erase and the
+            chunked CRC verifications deliver the pending responses) - the
+            tick-gated Uds_MainFunction below keeps the CanTp 5ms cadence*/
+            Fl_MainFunction();
+
             if(gBootTick5ms != lastTick)
             {
                 lastTick = gBootTick5ms;
                 Uds_MainFunction();
             }
-
-            /*MCAL Fls validation (see Fls_Test.h): the Boot erases/programs
-            the App region (0x10000-0x7BFFF) exactly like the real flashing
-            session will. Set gFlsTestMode = 1 (erase App + blank verify,
-            blocks this loop for several seconds), 2 (read) or 3 (erase
-            sector + write + read back) from the debugger; idle when 0*/
-            Fls_Test_MainFunction();
         }
     }
 }

@@ -92,22 +92,10 @@ SECTIONS
     __exidx_end = .;
   } > m_text
 
-  /* NXP Fls access code (Fls_Flash_AccessCode, section .acfls_code_rom):
-     stored in FLASH. Fls_LoadAc copies it to the SRAM_U addresses configured
-     via FlsAcErase/FlsAcWrite (see FlsConfigSet in Fls_PBcfg.c, 0x20005800/
-     0x20005900 - inside the boot SRAM_U gap between .heap and .stack) at
-     every job start, so erase/program never execute from the busy flash
-     bank. Required since the Boot runs the Fls driver to erase/program the
-     App region. */
-  .acfls_code_rom ALIGN(4) :
-  {
-    KEEP(*(.acfls_code_rom))
-    . = ALIGN(4);
-  } > m_text
-  Fls_ACEraseRomStart = ADDR(.acfls_code_rom);
-  Fls_ACEraseSize = SIZEOF(.acfls_code_rom);
-  Fls_ACWriteRomStart = Fls_ACEraseRomStart;
-  Fls_ACWriteSize = Fls_ACEraseSize;
+  /* No .acfls_code_rom here: this image carries no flash backend. The
+     flash driver is a separate RAM image the tester downloads to SRAM_L
+     (Common/FlashDriverInfo.h, Boot/FlashDriver/src/fls_driver.c); its AC
+     storage section and the fixed AC load slots live there. */
 
   __etext = .;    /* Define a global symbol at end of code. */
   __DATA_ROM = .; /* Symbol is used by startup for data initialization. */
@@ -156,16 +144,16 @@ SECTIONS
   __CODE_END = __CODE_ROM + (__code_end__ - __code_start__);
   __CUSTOM_ROM = __CODE_END;
 
-  /* Flash driver execution area (see Documents/Memory_Map.md):
-     the RAM-resident programming driver is uploaded/copied here during a
-     flashing session. NOLOAD reserve keeps boot's .bss out of this range. */
-  .flashDriverArea ORIGIN(m_data_2) (NOLOAD) :
-  {
-    . = ALIGN(4);
-    __FlashDriverBase = .;
-    . += 0x2000;
-    __FlashDriverEnd = .;
-  } > m_data_2
+  /* Flash driver execution area (see Common/FlashDriverInfo.h):
+     the downloadable flash driver image (Boot/FlashDriver/src/fls_driver.c +
+     the MCAL Fls objects) is linked at 0x1FFF8800 in SRAM_L by its own
+     linker script (S32K1xx_flash_driver.ld) and downloaded by the tester;
+     the Fls AC load slots (FlsAcErase/FlsAcWrite in Fls_PBcfg.c) sit at
+     0x1FFFD000/0x1FFFD100, also SRAM_L. Nothing of that touches this
+     image's RAM: this script reserves nothing, it only keeps the heap
+     (unused) and the SRAM_U gap below the stack alloc-free by design.
+     Boot .bss was slimmed anyway (CanTp carries only a 64B TX buffer,
+     see CanTp.h). */
 
   /* Custom Section Block that can be used to place data at absolute address. */
   /* Use __attribute__((section (".customSection"))) to place data here. */
