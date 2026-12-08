@@ -47,6 +47,9 @@ MEMORY
 }
 
 /* Define output sections */
+/* App image metadata address, mirrors Common/AppImageInfo.h */
+APP_IMAGE_INFO_ADDR = 0x0007BFE0;
+
 SECTIONS
 {
   /* The startup code goes first into internal flash */
@@ -208,6 +211,16 @@ SECTIONS
     . += STACK_SIZE;
     __stack_end__ = .;
   } > m_data_2
+
+  /* App image metadata: fixed block at the very end of the App region
+     (Common/AppImageInfo.h). The Boot reads magic + whole-image CRC from
+     here before jumping; cmake/scripts/patch_crc.py patches the crc32
+     word after the link. KEEP keeps it through --gc-sections even though
+     nothing in the App references it. */
+  .imageinfo APP_IMAGE_INFO_ADDR :
+  {
+    KEEP(*(.imageinfo))
+  } > m_text
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
 

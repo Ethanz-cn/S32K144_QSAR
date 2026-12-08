@@ -12,6 +12,7 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 | Real-Time OS       | FreeRTOS 202604.00 LTS                     |
 | CMake              | 4.3.4                                      |
 | Ninja              | 1.13.2                                     |
+| PC Flashing Tool   | Python 3.12 / python-can 4.6.1 / PCAN-Basic driver 5.1.5 |
 
 ## Software Architecture
 
@@ -40,8 +41,10 @@ Project file structure is corresponding to the software architecture.
  ├──Boot/ #Bootloader (bare-metal: no RTOS, no App; validates & jumps to App)
      └──inc/ 
      └──src/ 
+     └──FlashDriver/ #FlashDriver for Boot to update App
      └──CMakeLists.txt 
- ├──Common/ #Common header files
+ ├──Common/ #Common files
+     └──*.c 
      └──*.h 
      └──CMakeLists.txt  
  ├──Mcal/ #Microcontroller Abstraction Layer
@@ -71,8 +74,9 @@ Project file structure is corresponding to the software architecture.
      └──gcc_arm_eabi_toolchain.cmake
      └──PreLoad.cmake
  ├──Documents/ #Memory_Map.md & reference for S32K144 
- ├──tests/ #x86 host test suite (Uds/CanTp logic with stubbed Can/Mcu, no MCAL needed)
+ ├──tests/ #x86 host test suite (Uds/CanTp/Fl logic with stubbed Can/Mcu, no MCAL needed)
      └──CMakeLists.txt 
+ ├──tools/ #PC-side tooling: UDS flashing tester (tools/flash_app.py, python-can)
  ├──.github/ #GitHub Actions CI (x86 host tests)
  ├──legacy_makefile_build/ #Compilation manner used in the Makefile (Make a backup copy here, and no longer used in this project)
 ```
@@ -84,20 +88,21 @@ Two compilation manners are provided in this project: the primary **CMake & Ninj
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` or `clean&build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 Each software module is compiled separately and packaged into static library `.a` files. Compiled artifacts are output to module‑specific `*_out` folders. All static libraries are further linked to generate final firmware outputs: `.elf`, `.hex`, `.s19` and `.map`.
 
-One build pass produces **two images** (see `Documents/Memory_Map.md` for the partition authority):
+One build pass produces **three images** (see `Documents/Memory_Map.md` for the partition authority):
 
 | Image | Linked at | Content |
 | ------------------ | -------- | ------------------------------------------ |
-| `S32K144_QSAR.*` | `0x10000` | Application (FreeRTOS, UDS/J1939 services) |
-| `S32K144_Boot.*` | `0x00000` | Bootloader (bare-metal: validates App, jumps; hosts the UDS flashing server) |
+| `S32K144_QSAR.*` | `0x00010000` | Application (FreeRTOS, UDS/J1939 services) |
+| `S32K144_Boot.*` | `0x00000000` | Bootloader (bare-metal: validates App, jumps; hosts the UDS flashing server) |
+| `S32K144_FlashDriver.bin/.s19/.hex` | `0x1FFF8800` (SRAM_L) | Downloadable RAM flash driver (MCAL Fls behind the `FlsDrv_ApiType` table); the tester downloads it in every programming session and the Boot starts it via routine `31 FF02` |
 
-Boot is bare-metal by design: it shares **Mcal** and parts of **Middleware** (Uds/CanTp/CanIf) with the App through static libraries, while its own MCAL slice (`Boot/src/boot_mcal.c`) keeps App-only peripherals out of the boot link. A RAM-resident flash driver (`FlsDriver`, linked at `0x20000000`) is uploaded by the tester during flashing and does not occupy boot flash space.
+Boot is bare-metal by design: it shares **Mcal** and parts of **Middleware** (Uds/CanTp/CanIf) with the App through static libraries, while its own MCAL slice (`Boot/src/boot_mcal.c`) keeps App-only peripherals out of the boot link. The Boot itself carries **no flash backend**: all erase/program work is done by the downloaded RAM flash driver, whose RAM-executed AC routines load to fixed SRAM_L slots (`0x1FFFD000/0x1FFFD100`) at each job start.
 
 The  **Makefile build**  workflow in the `legacy_makefile_build/` directory only serves as a historical backup copy. It is based on the original Makefile build code (startup assembly, main.c, etc.) for cutting and adaptation, but is no longer used for routine compilation.
 
 ## Host Tests & CI
 
-The Middleware communication services (Uds, CanTp, CanIf glue) are verified on **x86**: `tests/` compiles them with any host gcc and runs them against stubbed CAN/MCU boundaries - no hardware and no MCAL sources involved. GitHub Actions runs the suite automatically on every push and pull request (`.github/workflows/ci.yml`).
+The Middleware communication services and the Boot flash-download state machine (Uds, CanTp, CanIf glue, `Boot/src/Fl.c`, `Common/Crc32.c`) are verified on **x86**: `tests/` compiles them with any host gcc and runs them against stubbed CAN/MCU boundaries - no hardware and no MCAL sources involved. GitHub Actions runs the suite automatically on every push and pull request (`.github/workflows/ci.yml`).
 
 Local run:
 
@@ -108,6 +113,116 @@ cmake --build tests/build
 ```
 
 Firmware stays compiled locally with the S32DS arm-gcc toolchain (`cmake/build.bat`), which is the authoritative compiler; CI does not build the firmware images.
+
+## Flashing (UDS reprogramming)
+
+Artifacts coming out of `cmake/build.bat`:
+
+| Artifact | Linked at | Role |
+| ------------------------ | ------------ | ----------------------------------------------- |
+| `S32K144_Boot.s19/.hex` | `0x00000000` | Resident bootloader (ROM); carries no flash backend - the flashing backend is downloaded at session start |
+| `S32K144_QSAR.s19/.hex` | `0x00010000` | Application; its tail carries the `AppImageInfo` block (magic + whole-image CRC patched by `cmake/scripts/patch_crc.py` after the link) |
+| `S32K144_FlashDriver.bin/.s19/.hex` | `0x1FFF8800` (SRAM_L) | Downloadable RAM flash driver; header crc32 + imageSize patched by `patch_crc.py` (mode `driver`). **The tester downloads the `.bin`** (contiguous, gap-free); the `.s19/.hex` are for debug tooling only and may carry address gaps |
+
+Boot decision on every reset: no flashing handover in the handshake block -> validate the App
+(metadata magic + CRC-32 over `[0x00010000, 0x0007BFE0)`, plus the classic SP/PC check at the jump) ->
+jump when valid, otherwise park in the flashing session. A broken download therefore always
+self-recovers into a programmable ECU.
+
+Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 0x36 messages capped at
+4095 bytes incl. SID + block counter = 4093 data bytes per block):
+
+```
+--- stage 1: flash driver download (RAM path, no erase, no backend needed) ---
+10 02                              -> 50 02                          (blank ECU: boot already waits;
+                                                                      with an App present the same 10 02
+                                                                      triggers the handover reset and the
+                                                                      Boot announces the 50 02)
+34 44 1FFF8800 <drvSize>           -> 74 20 0F FF                   <drvSize> = FlashDriver.bin size (patch_crc prints it)
+36 01 .. 76 / 36 02 .. 76 / ...    77                               driver .bin blocks, header included, byte-exact
+37                                 -> 77
+31 01 0202 44 1FFF8800 <drvSize> <crc1>  78 -> 71 01 02 02 00        driver checksum (whole downloaded range)
+31 01 FF02                         -> 71 01 FF02 00                 start flash driver: header + CRC validated,
+                                                                    its API table bound - now flash jobs work
+--- stage 2: application download (executed by the downloaded driver) ---
+31 01 FF00 44 00010000 0006C000    -> 78 -> 71 01 FF00 00           erase App region (sectors 16..123)
+34 44 00010000 0006C000            -> 74 20 0F FF                   (only after the erased range)
+36 01 .. 76 / 36 02 .. 76 / ...    77                               App blocks, phrase-aligned writes
+37                                 -> 77
+31 01 0202 44 00010000 0006C000 <crc2>  78 -> 71 01 02 02 00        App checksum (whole erased range)
+31 01 FF01                         -> 71 01 FF01 00                 metadata + whole-image CRC
+11 01                              -> 51 01, then reset -> boot -> new App
+```
+
+Notes:
+- 0x0202 checkMemory answers a result record (00 pass / 01 fail) instead of a NRC; transport and
+  sequencing errors use NRCs (0x24 / 0x70 / 0x73 / 0x72).
+- The suppress bit is not honored on 31/34/36/37 - the flashing services always answer.
+- One `31 0202` per downloaded range; the sequence closes back to IDLE, ready for the next `34`.
+- The flash driver download must start exactly at `0x1FFF8800` and needs no erase (RAM) and no
+  backend; `<crc1>` covers the whole downloaded range, header included. `31 FF02` re-validates
+  the header (magic/version/imageSize + content CRC behind the header) before binding - a failed
+  start answers `7F 31 72` and consumes the download: re-download, then start again. Until a
+  driver is started, `31 FF00` and the dependency check answer NRC 0x22 (conditions not correct).
+- `31 FF00` requires the started flash driver; its range must be sector (4KB) aligned inside the
+  App region.
+- `<crc>` values are plain CRC-32 (zlib-compatible) over the addressed range, computed by the
+  tester from the file it downloads.
+- During a 4KB-sector erase the CPU stalls on flash fetches (single-bank flash; the erase loop
+  itself runs from SRAM_L), which delays CAN ISRs by tens of milliseconds - within the CanTp FC
+  timeout, invisible to the tester.
+- No UDS 0x27 security layer yet (planned follow-up batch).
+
+### PC-side flashing tool
+
+The whole sequence above is automated by `tools/flash_app.py` (python-can based, PEAK PCAN by
+default; other adapters via `--interface/--channel/--bitrate`), wrapped by two one-click batches:
+
+| Batch | Intended scene |
+| ------------------------------ | ------------------------------------------------------------- |
+| `tools\flash_app_from_boot.bat` | board parked in / expected to fall into the Boot flashing session |
+| `tools\flash_app_running.bat` | App is running, upgrade via the handover |
+
+Both batches run the same `--mode auto` flow and are functionally identical: the tool probes
+`10 03` first and routes by itself. A running App answers `50 03` (it requires the extended
+session before handing over - default -> programming alone is NRC 0x24) and is then sent
+`10 02`, which makes it reset silently while the Boot announces `50 02`. A parked Boot refuses
+`10 03` with NRC 0x12 and answers a plain `10 02` directly. The App world / Boot world probe
+repeats for a few seconds, so a handover started while the App is still booting is tolerated.
+
+Tool requirements (as validated on the reference setup):
+
+| Component | Version |
+| ----------------------------- | ------------------------------------------------------- |
+| Python | 3.12 (anything 3.8+ should work) |
+| python-can | 4.6.1 (`pip install python-can`, the only dependency) |
+| PEAN PCAN driver setup | 5.1.5 (`PeakOemDrv.exe`): kernel driver `PCAN_USB` 5.1.5.20130 + user-mode `PCANBasic.dll` 5.x into System32 |
+| Adapter | PEAK PCAN-USB (USB VID 0x0C72 PID 0x000C; PEAN-compatible clones work with the matching driver) |
+| Bus | CAN0, 500 kbit/s classic, physical 0x7E0 / 0x7E8 |
+
+The driver setup installs both halves of the API (kernel + DLL) as a matched pair - do not
+mix a `PCANBasic.dll` from a different API generation with an older kernel driver, they fail
+to enumerate (`PCANBasic.dll` 4.7 vs kernel 3.4 was exactly this trap). If the DLL is ever
+missing from System32, a copy may be dropped at `tools/PCAN/PCANBasic.dll` as a fallback;
+the script prefers the system copy whenever it exists.
+
+Behavior beyond sending the frames:
+
+- rebuilds the full 442368-byte App span from the patched `S32K144_QSAR.hex` (gaps filled 0xFF,
+  `AppImageInfo` block included) and **self-checks the patched CRC against the reconstructed span
+  before touching the bus** - the same validation `Boot_IsAppValid()` applies after the reset;
+- chunks the 0x36 messages to the advertised limit (4095 bytes incl. SID + counter = 4093 data
+  bytes), honors FC block size / STmin, and rides out NRC 0x78 pendings with a per-wait window
+  (1.5 s) wider than the ECU's 1 s pending-repeat period;
+- resends a block whose flow control frame was lost on the bus (the ECU re-accepts a new
+  first frame unconditionally, so the block self-heals);
+- stale-session recovery: `34` refused with NRC 0x24 (armed driver left over from an
+  interrupted run) triggers `11 01`, re-entry, and one full retry - the reset lands on the
+  App if valid (hand over again) or the flashing session, both clean;
+- while the flashing session is up the board shows a 4-LED chase pattern (PTD16/15/1/0,
+  250 ms per step) - the OLED is reserved for the normal jump path, where its seconds-long
+  I2c draw would stall the bus-responsive flashing session;
+- prints every step and maps negative responses to NRC names for easy correlation with `Fl.c`.
 
 ## Debugging Environment
 

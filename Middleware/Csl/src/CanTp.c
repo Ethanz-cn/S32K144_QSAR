@@ -48,7 +48,7 @@ typedef enum
 
 typedef struct
 {
-    uint8 data[CAN_TP_MAX_DATA_LEN];
+    uint8 data[CAN_TP_RX_DATA_LEN];
     uint16 length;
     uint16 index;
     uint8 sequence;
@@ -58,7 +58,7 @@ typedef struct
 
 typedef struct
 {
-    uint8 data[CAN_TP_MAX_DATA_LEN];
+    uint8 data[CAN_TP_TX_DATA_LEN];
     uint16 length;
     uint16 index;
     uint8 sequence;
@@ -217,7 +217,7 @@ void CanTp_SetRxIndicationCb(CanTp_RxIndicationCb cb)
 Std_ReturnType CanTp_Send(PduIdType pduId, const uint8* data, uint16 length)
 {
     if((pduId != CAN_TP_TX_PDU_ID) || (data == NULL_PTR) ||
-       (length == 0U) || (length > CAN_TP_MAX_DATA_LEN) ||
+       (length == 0U) || (length > CAN_TP_TX_DATA_LEN) ||
          (gCanTp.state != CAN_TP_STATE_IDLE))
     {
         return E_NOT_OK;
@@ -452,7 +452,7 @@ static void CanTp_ProcessFirstFrame(const uint8* data, uint16 length)
         return;
     }
     messageLength = (uint16)(((uint16)(data[0U] & 0x0FU) << 8U) | data[1U]);
-    if((messageLength == 0U) || (messageLength > CAN_TP_MAX_DATA_LEN))
+    if((messageLength == 0U) || (messageLength > CAN_TP_RX_DATA_LEN))
     {
         return;
     }

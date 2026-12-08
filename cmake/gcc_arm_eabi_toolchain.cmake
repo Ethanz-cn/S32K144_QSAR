@@ -29,8 +29,21 @@ set(TOOLCHAIN_PREFIX arm-none-eabi-)
 # )
 # get_filename_component(ARM_TOOLCHAIN_DIR ${BINUTILS_PATH} DIRECTORY)
 
-set(ARM_TOOLCHAIN_DIR C:/Users/78653/Desktop/embedded_software/tools/NXP/S32DS_ARM_v2.2/S32DS/build_tools/gcc_v6.3/gcc-6.3-arm32-eabi/bin)
-set(GCC_LIB_PATH C:/Users/78653/Desktop/embedded_software/tools/NXP/S32DS_ARM_v2.2/S32DS/build_tools/gcc_v6.3/gcc-6.3-arm32-eabi/arm-none-eabi/newlib)
+# Toolchain location: override with -DARM_TOOLCHAIN_DIR=... on the cmake
+# command line; the default below falls back to PATH lookup (find_program)
+# and finally to the original author's S32DS installation.
+set(ARM_TOOLCHAIN_DIR "ARM_TOOLCHAIN_DIR-NOTFOUND" CACHE PATH "arm-none-eabi toolchain bin directory")
+if(NOT EXISTS "${ARM_TOOLCHAIN_DIR}")
+    find_program(ARM_GCC_EXE arm-none-eabi-gcc)
+    if(ARM_GCC_EXE)
+        get_filename_component(ARM_TOOLCHAIN_DIR "${ARM_GCC_EXE}" DIRECTORY)
+    else()
+        set(ARM_TOOLCHAIN_DIR C:/Users/78653/Desktop/embedded_software/tools/NXP/S32DS_ARM_v2.2/S32DS/build_tools/gcc_v6.3/gcc-6.3-arm32-eabi/bin)
+    endif()
+    message(STATUS "ARM toolchain: ${ARM_TOOLCHAIN_DIR}")
+endif()
+get_filename_component(ARM_TOOLCHAIN_PARENT "${ARM_TOOLCHAIN_DIR}" DIRECTORY)
+set(GCC_LIB_PATH "${ARM_TOOLCHAIN_PARENT}/arm-none-eabi/newlib" CACHE PATH "newlib sysroot")
 
 # system config ,do not change or change it carefully--------------------------
 # Without that flag CMake is not able to pass test compilation check

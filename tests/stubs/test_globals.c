@@ -10,3 +10,5 @@
 #include "test_globals.h"
 
 uint64_t g_testHandshake[4U] = {0U, 0U, 0U, 0U};
+uint64_t g_testAppImageInfo[4U] = {0U, 0U, 0U, 0U};
+uint64_t g_testFlashDriver[FLASH_DRIVER_AREA_SIZE / 8U];

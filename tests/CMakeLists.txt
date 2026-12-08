@@ -15,6 +15,8 @@ project(s32k144_host_tests C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS OFF)
+# debug info: the suite must be debuggable when a case crashes the process
+add_compile_options(-g)
 
 set(ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
@@ -22,7 +24,9 @@ add_executable(host_tests
     # modules under test (the same objects that go into the firmware)
     ${ROOT_DIR}/Middleware/Csl/src/Uds.c
     ${ROOT_DIR}/Middleware/Csl/src/CanTp.c
+    ${ROOT_DIR}/Boot/src/Fl.c
     ${ROOT_DIR}/Middleware/Cal/src/Manual_CanIf.c
+    ${ROOT_DIR}/Common/Crc32.c
     # stub boundary (Can.h / Mcu.h / CanIf_*.h) + test backing store
     stubs/Can_stub.c
     stubs/Mcu_stub.c
@@ -30,6 +34,7 @@ add_executable(host_tests
     # suites
     test_uds.c
     test_cantp.c
+    test_fl.c
     test_main.c
 )
 
@@ -41,6 +46,7 @@ target_include_directories(host_tests PRIVATE
     ${ROOT_DIR}/Common
     ${ROOT_DIR}/Middleware/Csl/inc
     ${ROOT_DIR}/Middleware/Cal/inc
+    ${ROOT_DIR}/Boot/inc
 )
 
 # force-include test_globals.h into every TU: it declares the handshake

@@ -15,10 +15,9 @@
 #include "CanTp.h"
 #include "Mcu.h"
 
-#define UDS_SERVICE_TABLE_SIZE 4U
+#define UDS_SERVICE_TABLE_SIZE 8U
 #define UDS_DID_TABLE_SIZE     4U
 #define UDS_DID_RESPONSE_MAX_LENGTH  64U
-#define UDS_SUBFUNCTION_MASK   0x7FU
 #define UDS_SUPPRESS_RESPONSE  0x80U
 
 typedef void (*Uds_ServiceHandlerType)(const uint8* request, uint16 length);
@@ -40,6 +39,13 @@ static uint32 gP3sTimerMs;
 static uint8 gCurrentService;
 static boolean gNewRequest;
 static boolean gResponseFinished;
+/*responsePending (0x78) machinery, armed by the Fl long jobs (erase,
+write, checksum, dependency): the 78 goes out now and repeats once per
+second until the final response is sent via Uds_SendPendingFinal*/
+static boolean gPendingActive;
+static uint8 gPendingService;
+static uint16 gPendingRepeatTimerMs;
+static void (*gPendingCancelCb)(void);
 /*set by ECUReset (0x11) after the positive response is queued; the reset
 itself fires in Uds_TxConfirmation so the response leaves the bus first*/
 static boolean gEcuResetPending;
@@ -47,6 +53,12 @@ static boolean Uds_IsSessionSupportedInRole(uint8 session);
 static boolean Uds_IsSessionTransitionAllowed(uint8 requestedSession);
 static void Uds_RequestBootFlashing(uint8 subFunctionByte);
 static void Uds_TxConfirmation(PduIdType pduId);
+static void Uds_ProcessService31(const uint8* request, uint16 length);
+static void Uds_ProcessService34(const uint8* request, uint16 length);
+static void Uds_ProcessService36(const uint8* request, uint16 length);
+static void Uds_ProcessService37(const uint8* request, uint16 length);
+static void Uds_PendingCancel(void);
+static void Uds_PendingRepeatCheck(void);
 
 static const uint8 gVinData[17U] =
 {
@@ -83,7 +95,7 @@ static const Uds_DidTableType gDidTable[UDS_DID_TABLE_SIZE] =
 
 static uint8 gUdsDidResponse[UDS_DID_RESPONSE_MAX_LENGTH];
 
-static void Uds_SendNegative(uint8 serviceId, uint8 responseCode)
+void Uds_SendNegative(uint8 serviceId, uint8 responseCode)
 {
     uint8 response[3U] = {0x7FU, serviceId, responseCode};
     Uds_SendRsp(response, 3U);
@@ -149,6 +161,13 @@ static void Uds_P2sTimerCheck(void)
 
 static void Uds_P3sTimerCheck(void)
 {
+    if(gPendingActive == TRUE)
+    {
+        /*long job running - the session must not drop mid-download,
+        Uds_ServiceFinish (final TxConfirmation) restarts the timer*/
+        return;
+    }
+
     if(gP3sTimerMs > UDS_MAIN_FUNCTION_PERIOD_MS)
     {
         gP3sTimerMs -= UDS_MAIN_FUNCTION_PERIOD_MS;
@@ -320,6 +339,58 @@ static void Uds_ProcessService11(const uint8* request, uint16 length)
     }
 }
 
+
+/*the four flashing services (31/34/36/37) are owned by the Boot flash
+download module (Boot/src/Fl.c): the Boot registers their request
+handlers at flash-mode entry (Uds_SetFlashingHandlers). The generic
+layer stays free of flash-download knowledge, so the App image carries
+none of the download state machine.
+The suppress bit is deliberately not honored on the flashing services -
+the tester sequencing depends on the answers.*/
+static Uds_ServiceHandlerType gFlashingHandlers[4U]; /*31, 34, 36, 37*/
+
+static void Uds_ProcessFlashing(uint8 slot, const uint8* request, uint16 length)
+{
+    if(gFlashingHandlers[slot] != NULL_PTR)
+    {
+        gFlashingHandlers[slot](request, length);
+    }
+    else
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SERVICE_NOT_SUPPORTED);
+    }
+}
+
+static void Uds_ProcessService31(const uint8* request, uint16 length)
+{
+    Uds_ProcessFlashing(0U, request, length);
+}
+
+static void Uds_ProcessService34(const uint8* request, uint16 length)
+{
+    Uds_ProcessFlashing(1U, request, length);
+}
+
+static void Uds_ProcessService36(const uint8* request, uint16 length)
+{
+    Uds_ProcessFlashing(2U, request, length);
+}
+
+static void Uds_ProcessService37(const uint8* request, uint16 length)
+{
+    Uds_ProcessFlashing(3U, request, length);
+}
+
+void Uds_SetFlashingHandlers(const Uds_ServiceHandlerType handlers[4U])
+{
+    uint8 i;
+    for(i = 0U; i < 4U; i++)
+    {
+        gFlashingHandlers[i] = handlers[i];
+    }
+}
+
+
 static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
 {
     {
@@ -348,6 +419,34 @@ static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
         TRUE,
         {UDS_SESSION_DEFAULT, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
         Uds_ProcessService11,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_ROUTINE_CONTROL,
+        FALSE,
+        {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING},
+        Uds_ProcessService31,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_REQUEST_DOWNLOAD,
+        FALSE,
+        {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING},
+        Uds_ProcessService34,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_TRANSFER_DATA,
+        FALSE,
+        {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING},
+        Uds_ProcessService36,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_REQUEST_TRANSFER_EXIT,
+        FALSE,
+        {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING},
+        Uds_ProcessService37,
         NULL_PTR
     }
 };
@@ -503,6 +602,7 @@ void Uds_MainFunction(void)
 
     Uds_P2sTimerCheck();
     Uds_P3sTimerCheck();
+    Uds_PendingRepeatCheck();
 }
 
 uint8 Uds_GetSession(void)
@@ -560,6 +660,78 @@ void Uds_ServiceFinish(void)
     }
 }
 
+void Uds_PendingStart(void)
+{
+    uint8 response[3U];
+
+    gPendingService = gCurrentService;
+    gPendingActive = TRUE;
+    gPendingRepeatTimerMs = UDS_PENDING_REPEAT_PERIOD_MS;
+    /*the job owner owns the response now: the P2s expiry must not
+    fire Uds_ServiceFinish underneath the running job (P3 is gated
+    separately in Uds_P3sTimerCheck)*/
+    Uds_StopP2sTimer();
+    response[0U] = 0x7FU;
+    response[1U] = gPendingService;
+    response[2U] = UDS_NEG_RESPONSE_RESPONSE_PENDING;
+    Uds_SendRsp(response, 3U);
+}
+
+void Uds_SendPendingFinal(const uint8* data, uint16 length)
+{
+    gPendingActive = FALSE;
+    gPendingRepeatTimerMs = 0U;
+    if(length > 0U)
+    {
+        Uds_SendRsp(data, length);
+    }
+    else
+    {
+        Uds_ServiceFinish();
+    }
+}
+
+boolean Uds_PendingIsActive(void)
+{
+    return gPendingActive;
+}
+
+void Uds_SetPendingCancelCb(void (*cancelCb)(void))
+{
+    gPendingCancelCb = cancelCb;
+}
+
+static void Uds_PendingCancel(void)
+{
+    gPendingActive = FALSE;
+    gPendingRepeatTimerMs = 0U;
+    if(gPendingCancelCb != NULL_PTR)
+    {
+        gPendingCancelCb();
+    }
+}
+
+static void Uds_PendingRepeatCheck(void)
+{
+    uint8 response[3U];
+
+    if(gPendingActive == TRUE)
+    {
+        if(gPendingRepeatTimerMs > UDS_MAIN_FUNCTION_PERIOD_MS)
+        {
+            gPendingRepeatTimerMs -= UDS_MAIN_FUNCTION_PERIOD_MS;
+        }
+        else
+        {
+            gPendingRepeatTimerMs = UDS_PENDING_REPEAT_PERIOD_MS;
+            response[0U] = 0x7FU;
+            response[1U] = gPendingService;
+            response[2U] = UDS_NEG_RESPONSE_RESPONSE_PENDING;
+            Uds_SendRsp(response, 3U);
+        }
+    }
+}
+
 void Uds_RxIndication(PduIdType pduId, const uint8* data, uint16 length)
 {
     const Uds_ServiceTableType* service;
@@ -568,6 +740,13 @@ void Uds_RxIndication(PduIdType pduId, const uint8* data, uint16 length)
     if((data == NULL_PTR) || (length == 0U))
     {
         return;
+    }
+
+    if(gPendingActive == TRUE)
+    {
+        /*new request interrupts a pending job: cancel it through the
+        registered Fl callback, the new request is processed below*/
+        Uds_PendingCancel();
     }
 
     gCurrentService = data[0U];

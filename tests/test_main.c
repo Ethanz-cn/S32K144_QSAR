@@ -11,11 +11,16 @@
 
 int run_uds_tests(void);
 int run_cantp_tests(void);
+int run_fl_tests(void);
 
 int main(void)
 {
+    /*unbuffered: a hung run still shows exactly which case it is stuck in
+    (both locally and in the CI log)*/
+    setvbuf(stdout, NULL, _IONBF, 0U);
     int failures = run_uds_tests();
     failures += run_cantp_tests();
+    failures += run_fl_tests();
     printf(failures == 0 ? "\nALL TESTS PASSED\n" : "\nTESTS FAILED\n");
     return (failures == 0) ? 0 : 1;
 }

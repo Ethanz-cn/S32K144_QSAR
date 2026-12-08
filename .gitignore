@@ -5,3 +5,5 @@ Mcal/Mcal_Modules/*
 !Mcal/Mcal_Modules/readme.txt
 # EB tresos automatic backups
 *.bak
+__pycache__/
+*.pyc

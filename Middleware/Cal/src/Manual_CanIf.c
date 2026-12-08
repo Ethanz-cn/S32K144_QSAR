@@ -13,7 +13,11 @@
 #include "Manual_CanIf.h"
 #include "CanTp.h"
 
-#define CANIF_RX_QUEUE_NUM     4U
+/*64 entries: the CanTp MainFunction drain runs on the 5ms tick, and a full
+speed ISO-TP burst (STmin = 0) delivers ~20 CFs per tick at 500 kbit/s - a
+4-deep queue dropped most of a 36 block and broke the block sequence on the
+first real board*/
+#define CANIF_RX_QUEUE_NUM     64U
 #define CANIF_J1939_QUEUE_NUM  8U
 #define CANIF_RX_DATA_MAX      8U
 /*Can driver reports extended frames with bit31 set (FLEXCAN_MBC_ID_IDE_U32)*/

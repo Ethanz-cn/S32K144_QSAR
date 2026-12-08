@@ -23,8 +23,8 @@
                 <a:a name="IMPORTER_INFO" value="@DEF"/>
               </d:var>
               <d:ctr name="FlsConfigSet" type="IDENTIFIABLE">
-                <d:var name="FlsAcErase" type="INTEGER" value="536875008"/>
-                <d:var name="FlsAcWrite" type="INTEGER" value="536875264"/>
+                <d:var name="FlsAcErase" type="INTEGER" value="536858624"/>
+                <d:var name="FlsAcWrite" type="INTEGER" value="536858880"/>
                 <d:var name="FlsAcErasePointer" type="FUNCTION-NAME" 
                        value="NULL_PTR">
                   <a:a name="IMPORTER_INFO" value="@DEF"/>
