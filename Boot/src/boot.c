@@ -70,7 +70,10 @@ boolean Boot_IsAppValid(void)
 
 /*Jump to the application: SP and reset vector live at the first 8 bytes of
 the image. Refuses to jump on a blank/corrupted image so the ECU stays in
-boot instead of crashing*/
+boot instead of crashing. Before the handover everything Boot_InitMcal
+armed is quiesced (Boot_QuiesceMcal, see boot_mcal.c): the App runs cpsie i
+long before its own clock/Gpt/Can init, and a live boot interrupt landing
+in that window faults in the App's uninitialized drivers*/
 void Boot_JumpToApp(void)
 {
     uint32_t appSp = *(volatile uint32_t*)BOOT_APP_BASE;
@@ -87,6 +90,7 @@ void Boot_JumpToApp(void)
         return;
     }
 
+    Boot_QuiesceMcal();
     Boot_DisableIrq();
     S32_SCB->VTOR = BOOT_APP_BASE;
     Boot_SetMSP(appSp);
