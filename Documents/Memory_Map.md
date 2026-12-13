@@ -30,6 +30,27 @@ Notes:
 - The driver area/AC slots never collide with the Boot: the Boot places no symbols in SRAM_L above its .data end, and the App re-initializes all RAM after the jump.
 - Driver image contract (magic "FLDR", header layout, CRC/imageSize patch, API table reference at +0x20): `Common/FlashDriverInfo.h`.
 
+## External flash (W25Q64, SPI)
+
+8MB, 4KB sectors x2048. Driver: `Middleware/Hal/w25qxx.c` (RTOS-free); the
+yielding App interface is `App/src/ext_flash.c` (erase waits yield 1ms per
+status poll). Only the App touches this chip (RTOS task context).
+
+| Sector | Range | Content |
+|---|---|---|
+| 0 | `0x00000000 – 0x0000FFFF` | unused/reserved |
+| 1 | `0x00010000 – 0x0001FFFF` | W25Qxx validation area (debugger-driven `gW25qTestMode` harness in `ext_flash.c`) |
+| 2 | `0x00020000 – 0x0002FFFF` | UDS writable-DID record (`App/src/uds_did.c`) |
+| 3+ | — | unused/reserved |
+
+DID record (32B at the sector start): magic "UDSD" + formatVersion + payloadLen
++ CRC-32 + payload = the writable-DID blob in table order (F180 ECU version 4B
++ F182 calibration data 16B). Every 2E commit erases + programs the sector and
+verifies by read-back (the 2E answers 7F 2E 78 while the commit runs, final 6E
+afterwards; 3 failed attempts -> NRC 0x72). A blank/foreign or CRC-bad record
+keeps the compiled-in DID defaults - nothing is written on a fresh chip until
+the first real 2E.
+
 ## Build artifacts
 
 | Artifact | Linked at | Notes |
@@ -40,12 +61,13 @@ Notes:
 
 ## Upgrade flow (UDS on CAN0, Boot owns the flashing session)
 
-App: `10 03` -> `50 03` -> `10 02` -> no response, App writes the handshake (`magic` + `cmd` + `param0` = raw subfunction byte, bit7 = suppress) and resets.
+App: `10 03` -> `50 03` -> `27 01` -> `27 02 <key>` (Security Access, levels 01/02, 2-byte seed; demo algorithm in `App/src/uds_sec.c`) -> `10 02` -> no response (NRC 0x33 while locked), App writes the handshake (`magic` + `cmd` + `param0` = raw subfunction byte, bit7 = suppress) and resets.
 Boot: consumes the handshake -> restores the programming session -> sends `50 02` (unless the suppress bit was set).
 No handshake: Boot validates the App (`AppImageInfo` magic + CRC-32 over `[0x10000, 0x7BFE0)`) -> jump when valid, otherwise stay in the flashing session.
 
-Flashing session (ISO 14229 RIDs, no 0x27 yet - session is the gate):
+Flashing session (ISO 14229 RIDs; the 31/34/36/37 gate is the Boot-side Security Access):
 
+0. `27 03` -> `27 04 <key>` re-authenticates in the programming session (levels 03/04, 4-byte seed; demo algorithm in `Boot/src/boot_security.c`): the security state died with the App->Boot reset (ISO 14229 per-session security state). While locked, 31/34/36/37 answer NRC 0x33. Wrong key -> 0x35; 3rd failure -> 0x36 + 10s delay (0x37 meanwhile); a key without a prior seed -> 0x24.
 1. `34 44 1FFF8800 <size>` downloads the RAM flash driver (plain memcpy into SRAM_L, no erase, no flash backend involved; `36/37` blocks, `74` advertises 4095-byte transport messages = 4093 data bytes after SID + block counter).
 2. `31 0202` checksums the downloaded driver range (chunked CRC-32, 0x78 pending) -> `71 01 0202 <00/01>`.
 3. `31 FF02` startFlashDriver: validates the header (magic/version/imageSize) + content CRC behind the header, binds the driver's API table and initializes it -> `71 01 FF02 00`. A failed start answers `7F 31 72` and consumes the download (re-download required). Until a driver is started, `31 FF00` and `31 FF01` answer NRC 0x22.
@@ -56,3 +78,4 @@ Flashing session (ISO 14229 RIDs, no 0x27 yet - session is the gate):
 8. `11 01` -> reset -> Boot re-validates the App -> jump. A failed download always re-enters the flashing session (no persistent valid flag to corrupt).
 
 Session split (runtime role in the shared Uds module, one Middleware_lib for both images): App supports default/programming/extended (default->programming alone is NRC 0x24, go through extended); Boot supports default/programming only and answers its own `10 02` with `50 02`. The flashing services (31/34/36/37) exist only in the programming session; the suppress bit is not honored there.
+Security Access (27) runs in the extended (App levels 01/02) and programming (Boot levels 03/04) sessions; the generic seed/key state machine lives in the shared Uds module, only the algorithms are image-owned (`Uds_SecurityConfigType` registration). The lock resets on every session change (10 xx, P3 timeout) and across the App->Boot reset - each image authenticates its own gate. The DID services (22/2E) are App-only (handlers registered by `App/src/uds_did.c` together with the W25Q64 backing store); the Boot answers 7F <sid> 11.

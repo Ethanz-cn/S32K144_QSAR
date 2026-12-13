@@ -8,9 +8,12 @@
  *              response-then-reset ordering and the P3 fallback timer,
  *              plus the 22/2E handler registration (NRC 0x11 until
  *              registered, the NRC 0x78 pending flow the App's flash-backed
- *              2E uses). Requests are injected through the real CanIf RX
- *              queue and responses are asserted on the captured Can_Write
- *              frames - the same bytes a tester would see on the bus.
+ *              2E uses) and the generic Security Access (27) machinery
+ *              with its two gates (App 10 02 handover, Boot flashing
+ *              services, both NRC 0x33 while locked). Requests are
+ *              injected through the real CanIf RX queue and responses are
+ *              asserted on the captured Can_Write frames - the same bytes
+ *              a tester would see on the bus.
  *-----------------------------------------------------------------------------
  */
 
@@ -36,6 +39,61 @@ static const uint8 EXP_NRC_2E_SVC[]   = {0x03U, 0x7FU, 0x2EU, 0x11U, 0x00U, 0x00
 static const uint8 EXP_NRC_2E_SESS[]  = {0x03U, 0x7FU, 0x2EU, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U};
 static const uint8 EXP_NRC78_2E[]     = {0x03U, 0x7FU, 0x2EU, 0x78U, 0x00U, 0x00U, 0x00U, 0x00U};
 static const uint8 EXP_POS_2E[]       = {0x03U, 0x6EU, 0xF1U, 0x80U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_SESS[]  = {0x03U, 0x7FU, 0x27U, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_SVC[]   = {0x03U, 0x7FU, 0x27U, 0x11U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_SEQ[]   = {0x03U, 0x7FU, 0x27U, 0x24U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_KEY[]   = {0x03U, 0x7FU, 0x27U, 0x35U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_ATT[]   = {0x03U, 0x7FU, 0x27U, 0x36U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_27_DLY[]   = {0x03U, 0x7FU, 0x27U, 0x37U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_10_SEC[]   = {0x03U, 0x7FU, 0x10U, 0x33U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_31_SEC[]   = {0x03U, 0x7FU, 0x31U, 0x33U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_POS_27_KEY[]   = {0x02U, 0x67U, 0x02U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_POS_27_ZERO[]  = {0x04U, 0x67U, 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U};
+
+/*---- stub Security Access config (the image-owned algorithms live in
+App/src/uds_sec.c / Boot/src/boot_security.c, neither is in the host build):
+deterministic key = every seed byte ^ 0x47, seeds step by 0x2211 ----*/
+
+static uint16 gTestSecSeed;
+
+static void testSec_GetSeed(uint8* seed, uint8 len)
+{
+    gTestSecSeed = (uint16)(gTestSecSeed + 0x2211U);
+    if(gTestSecSeed == 0U)
+    {
+        gTestSecSeed = 1U;
+    }
+    seed[0U] = (uint8)(gTestSecSeed >> 8U);
+    seed[1U] = (uint8)(gTestSecSeed & 0xFFU);
+    if(len == 4U)
+    {
+        seed[2U] = (uint8)(seed[0U] ^ 0xFFU);
+        seed[3U] = (uint8)(seed[1U] ^ 0xFFU);
+    }
+}
+
+static boolean testSec_VerifyKey(const uint8* seed, const uint8* key, uint8 len)
+{
+    uint8 i;
+
+    for(i = 0U; i < len; i++)
+    {
+        if(key[i] != (uint8)(seed[i] ^ 0x47U))
+        {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static const Uds_SecurityConfigType gTestSec2 = {0x01U, 0x02U, 2U, testSec_GetSeed, testSec_VerifyKey};
+static const Uds_SecurityConfigType gTestSec4 = {0x01U, 0x02U, 4U, testSec_GetSeed, testSec_VerifyKey};
+
+static void sec_register(void)
+{
+    gTestSecSeed = 0U;
+    Uds_SetSecurityConfig(&gTestSec2);
+}
 
 /*---- stub DID handlers (the App's uds_did.c is not in the host build):
 keep the 22 multiframe segmentation coverage alive and exercise the 78
@@ -82,9 +140,11 @@ static const Uds_ServiceHandlerType gStubDidHandlers[2U] = {stub_read_22, stub_w
 
 static void uds_setup(Uds_RoleType role, uint8 session)
 {
-    /*reset the DID handlers: the registration state must not leak between
-    cases, tests that need them register the stubs explicitly*/
+    /*reset the registrations: DID/security state must not leak between
+    cases, tests that need them register the stubs explicitly (Uds_Init
+    itself resets the lock state, the config registration is kept here)*/
     Uds_SetDidHandlers(gNoDidHandlers);
+    Uds_SetSecurityConfig(NULL_PTR);
     Uds_Init(role, session);
     CanStub_TxReset();
     McuStub_ResetClear();
@@ -106,6 +166,20 @@ static void send_request(const uint8* req, uint16 len)
     pdu.SduLength = 8U;
     CanIf_RxIndication(&mb, &pdu);
     Uds_MainFunction();
+}
+
+/*register the stub config and unlock in one go: first seed is 0x2211, its
+key is 0x22^0x47 / 0x11^0x47 = 65 56 on the wire*/
+static void sec_unlock(void)
+{
+    const uint8 seedReq[] = {0x02U, 0x27U, 0x01U};
+    const uint8 keyReq[]  = {0x04U, 0x27U, 0x02U, 0x65U, 0x56U};
+
+    sec_register();
+    send_request(seedReq, 3U);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(keyReq, 5U);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
 }
 
 static const Boot_HandshakeType* handshake(void)
@@ -144,6 +218,8 @@ static void test_app_extended_10_02_hands_over_to_boot(void)
     const uint8 req[] = {0x02U, 0x10U, 0x02U};
 
     uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_unlock();                            /*the handover gate requires it*/
+    CanStub_TxReset();                       /*only the 10 02 traffic matters*/
     send_request(req, 3U);
     /*no response on the bus - Boot owns the 50 02 after the reset*/
     TF_ASSERT_EQ(CanStub_TxCaptured(), 0);
@@ -161,6 +237,8 @@ static void test_app_extended_10_82_suppressed_handover(void)
     const uint8 req[] = {0x02U, 0x10U, 0x82U};
 
     uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_unlock();                            /*the handover gate requires it*/
+    CanStub_TxReset();
     send_request(req, 3U);
     TF_ASSERT_EQ(CanStub_TxCaptured(), 0);
     TF_ASSERT_EQ(McuStub_ResetCount(), 1);
@@ -352,6 +430,214 @@ static void test_2e_pending_flow_78_then_final(void)
     TF_ASSERT_EQ(Uds_PendingIsActive(), FALSE);
 }
 
+/*---- Security Access (27): generic state machine + gates ----*/
+
+static void test_27_default_session_not_supported(void)
+{
+    const uint8 req[] = {0x02U, 0x27U, 0x01U};
+
+    /*27 only exists in the extended/programming session - the generic
+    session gate fires before any (unregistered) config would*/
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_DEFAULT);
+    send_request(req, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_27_SESS, 8);
+}
+
+static void test_27_unconfigured_gets_service_not_supported(void)
+{
+    const uint8 req[] = {0x02U, 0x27U, 0x01U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    send_request(req, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_27_SVC, 8);
+}
+
+static void test_27_seed_key_unlock_then_zero_seed(void)
+{
+    const uint8 seedReq[] = {0x02U, 0x27U, 0x01U};
+    const uint8 keyReq[]  = {0x04U, 0x27U, 0x02U, 0x65U, 0x56U};
+    const uint8 expSeed[] = {0x04U, 0x67U, 0x01U, 0x22U, 0x11U, 0x00U, 0x00U, 0x00U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_register();
+    send_request(seedReq, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), expSeed, 8);          /*67 01 22 11*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(keyReq, 5U);
+    TF_ASSERT_MEM(CanStub_TxFrame(1), EXP_POS_27_KEY, 8);   /*67 02*/
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), TRUE);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(seedReq, 3U);
+    /*already unlocked: the conventional all-zero seed answer*/
+    TF_ASSERT_MEM(CanStub_TxFrame(2), EXP_POS_27_ZERO, 8);
+}
+
+static void test_27_key_without_seed_sequence_error(void)
+{
+    const uint8 keyReq[] = {0x04U, 0x27U, 0x02U, 0x65U, 0x56U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_register();
+    send_request(keyReq, 5U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_27_SEQ, 8);
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), FALSE);
+}
+
+static void test_27_bruteforce_counter_and_delay(void)
+{
+    int i;
+    /*seeds step 0x2211 per request: 2211/4422/6633/8844, key = seed ^ 4747*/
+    const uint8 seedReq[] = {0x02U, 0x27U, 0x01U};
+    const uint8 toExt[]   = {0x02U, 0x10U, 0x03U};
+    const uint8 wrong1[]  = {0x04U, 0x27U, 0x02U, 0x11U, 0x11U};
+    const uint8 wrong2[]  = {0x04U, 0x27U, 0x02U, 0x22U, 0x22U};
+    const uint8 wrong3[]  = {0x04U, 0x27U, 0x02U, 0x33U, 0x33U};
+    const uint8 right4[]  = {0x04U, 0x27U, 0x02U, 0xCFU, 0x03U};
+    const uint8 expSeed4[] = {0x04U, 0x67U, 0x01U, 0x88U, 0x44U, 0x00U, 0x00U, 0x00U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_register();
+
+    /*two wrong keys answer 0x35, each attempt needs a fresh seed request*/
+    send_request(seedReq, 3U);   CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(wrong1, 5U);    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(seedReq, 3U);   CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(wrong2, 5U);    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(seedReq, 3U);   CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(wrong3, 5U);    CanIf_TxConfirmation(Pdu_Tx_Uds);   /*attempt 3*/
+    TF_ASSERT_MEM(CanStub_TxFrame(1), EXP_NRC_27_KEY, 8);
+    TF_ASSERT_MEM(CanStub_TxFrame(3), EXP_NRC_27_KEY, 8);
+    TF_ASSERT_MEM(CanStub_TxFrame(5), EXP_NRC_27_ATT, 8);
+
+    /*in the penalty box: even seed requests get NRC 0x37*/
+    send_request(seedReq, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(6), EXP_NRC_27_DLY, 8);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+
+    /*pump past the 10s delay (2000 mainfunction ticks at 5ms cadence).
+    The P3 timer (5s) drops the session to default along the way - the
+    tester re-enters extended before the next seed request*/
+    for(i = 0; i < 2010; i++)
+    {
+        Uds_MainFunction();
+    }
+    TF_ASSERT_EQ(Uds_GetSession(), UDS_SESSION_DEFAULT);
+    send_request(toExt, 3U);                 /*10 03 -> 50 03, frame 7*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+
+    send_request(seedReq, 3U);   /*counter cleared, fresh seed 8844*/
+    TF_ASSERT_MEM(CanStub_TxFrame(8), expSeed4, 8);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(right4, 5U);
+    TF_ASSERT_MEM(CanStub_TxFrame(9), EXP_POS_27_KEY, 8);
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), TRUE);
+}
+
+static void test_27_seed_length_four_bytes(void)
+{
+    const uint8 seedReq[] = {0x02U, 0x27U, 0x01U};
+    /*seed 0x2211 -> bytes 22 11 DD EE, key = every byte ^ 0x47*/
+    const uint8 expSeed[] = {0x06U, 0x67U, 0x01U, 0x22U, 0x11U, 0xDDU, 0xEEU, 0x00U};
+    const uint8 keyReq[]  = {0x06U, 0x27U, 0x02U, 0x65U, 0x56U, 0x9AU, 0xA9U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    gTestSecSeed = 0U;
+    Uds_SetSecurityConfig(&gTestSec4);
+    send_request(seedReq, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), expSeed, 8);          /*6-byte response*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(keyReq, 7U);
+    TF_ASSERT_MEM(CanStub_TxFrame(1), EXP_POS_27_KEY, 8);
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), TRUE);
+}
+
+static void test_app_10_02_locked_gets_security_denied(void)
+{
+    const uint8 req[] = {0x02U, 0x10U, 0x02U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_register();                          /*configured, but locked*/
+    send_request(req, 3U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_10_SEC, 8);
+    TF_ASSERT_EQ(McuStub_ResetCount(), 0);   /*no handover happened*/
+    TF_ASSERT_EQ(handshake()->magic, 0UL);
+}
+
+static void test_unlock_dies_with_session(void)
+{
+    int i;
+    const uint8 toExt[]  = {0x02U, 0x10U, 0x03U};
+    const uint8 toProg[] = {0x02U, 0x10U, 0x02U};
+
+    uds_setup(UDS_ROLE_APP, UDS_SESSION_EXTENDED);
+    sec_unlock();                            /*frames 0+1: 67 01 / 67 02*/
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), TRUE);
+    /*the App has no 10 01 out of extended (NRC 0x24): the session dies via
+    the P3 timeout (5s silent bus), and the lock goes with it - even when
+    the tester re-enters the very same extended session afterwards*/
+    for(i = 0; i < 1100; i++)
+    {
+        Uds_MainFunction();
+    }
+    TF_ASSERT_EQ(Uds_GetSession(), UDS_SESSION_DEFAULT);
+    send_request(toExt, 3U);                 /*10 03 -> 50 03, frame 2*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    TF_ASSERT_EQ(Uds_IsSecurityUnlocked(), FALSE);
+    send_request(toProg, 3U);                /*10 02 -> 7F 10 33, frame 3*/
+    TF_ASSERT_MEM(CanStub_TxFrame(3), EXP_NRC_10_SEC, 8);
+    TF_ASSERT_EQ(McuStub_ResetCount(), 0);
+}
+
+/*---- no-op flashing handlers: only the gate in front of them is tested
+(their logic lives in the fl suite, which calls them directly) ----*/
+
+static uint8 gStubFl31Calls;
+
+static void stubFl_31(const uint8* request, uint16 length)
+{
+    (void)request;
+    (void)length;
+    gStubFl31Calls++;
+}
+
+static void stubFl_noop(const uint8* request, uint16 length)
+{
+    (void)request;
+    (void)length;
+}
+
+static const Uds_ServiceHandlerType gStubFlHandlers[4U] = {stubFl_31, stubFl_noop, stubFl_noop, stubFl_noop};
+
+static void test_flashing_gate_33_until_unlocked(void)
+{
+    const uint8 eraseReq[]  = {0x04U, 0x31U, 0x01U, 0xFFU, 0x00U};
+    const uint8 toDefault[] = {0x02U, 0x10U, 0x01U};
+    const uint8 toProg[]    = {0x02U, 0x10U, 0x02U};
+
+    uds_setup(UDS_ROLE_BOOT, UDS_SESSION_PROGRAMMING);
+    gStubFl31Calls = 0U;
+    Uds_SetFlashingHandlers(gStubFlHandlers);
+    send_request(eraseReq, 5U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_31_SEC, 8);    /*locked*/
+    TF_ASSERT_EQ(gStubFl31Calls, 0);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+
+    sec_unlock();                            /*frames 1+2: 67 01 / 67 02*/
+    send_request(eraseReq, 5U);
+    TF_ASSERT_EQ(gStubFl31Calls, 1);         /*gate open, handler reached*/
+    TF_ASSERT_EQ(CanStub_TxCaptured(), 3U);  /*and it stayed silent*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+
+    /*10 01 -> default -> 10 02: the session changed twice, the lock died*/
+    send_request(toDefault, 3U);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(toProg, 3U);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(eraseReq, 5U);
+    TF_ASSERT_EQ(gStubFl31Calls, 1);
+    TF_ASSERT_MEM(CanStub_TxFrame(5), EXP_NRC_31_SEC, 8);
+}
+
 static const tf_case gCases[] =
 {
     {"uds/app default 10 02 -> NRC 0x24", test_app_default_10_02_is_sequence_error},
@@ -369,6 +655,15 @@ static const tf_case gCases[] =
     {"uds/did unregistered 22/2E -> NRC 0x11", test_did_unregistered_get_service_not_supported},
     {"uds/2E default session -> NRC 0x12", test_2e_default_session_not_supported},
     {"uds/2E stub pending flow 78 -> final 6E", test_2e_pending_flow_78_then_final},
+    {"uds/27 default session -> NRC 0x12", test_27_default_session_not_supported},
+    {"uds/27 unconfigured -> NRC 0x11", test_27_unconfigured_gets_service_not_supported},
+    {"uds/27 seed/key unlock, zero seed when unlocked", test_27_seed_key_unlock_then_zero_seed},
+    {"uds/27 key without seed -> NRC 0x24", test_27_key_without_seed_sequence_error},
+    {"uds/27 bruteforce: 2x35, 36, delay 37, recovery", test_27_bruteforce_counter_and_delay},
+    {"uds/27 4-byte seed length drives the response", test_27_seed_length_four_bytes},
+    {"uds/app locked 10 02 -> NRC 0x33", test_app_10_02_locked_gets_security_denied},
+    {"uds/unlock dies with the session", test_unlock_dies_with_session},
+    {"uds/boot flashing gate 0x33 until 27 unlock", test_flashing_gate_33_until_unlocked},
 };
 
 int run_uds_tests(void)

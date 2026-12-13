@@ -133,11 +133,22 @@ Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 0x36 messages cap
 4095 bytes incl. SID + block counter = 4093 data bytes per block):
 
 ```
+--- stage 0: security access (NRC 0x33 gates the App 10 02 handover and the Boot flashing services) ---
+10 03                              -> 50 03                          (App world: extended session first)
+27 01                              -> 67 01 <seed16>                 App requestSeed (2-byte seed)
+27 02 <key16>                      -> 67 02                          key16 = ((seed<<3)|(seed>>13)) ^ 0x5A17
+10 02                              -> no response                    App handover: needs the 27 unlock
+                                                                      (7F 10 33 while locked); writes the
+                                                                      handshake and resets, the Boot announces
+                                                                      the 50 02 (blank ECU: 10 02 works right
+                                                                      away in the parked Boot, which answers
+                                                                      50 02 itself - entering the session is
+                                                                      free, flashing is not)
+27 03                              -> 67 03 <seed32>                 Boot requestSeed (4-byte seed): the reset
+                                                                      killed the security state (ISO 14229
+                                                                      per-session), re-authenticate here
+27 04 <key32>                      -> 67 04                          key32 = ((seed<<7)|(seed>>25)) ^ 0x9E3779B9
 --- stage 1: flash driver download (RAM path, no erase, no backend needed) ---
-10 02                              -> 50 02                          (blank ECU: boot already waits;
-                                                                      with an App present the same 10 02
-                                                                      triggers the handover reset and the
-                                                                      Boot announces the 50 02)
 34 44 1FFF8800 <drvSize>           -> 74 20 0F FF                   <drvSize> = FlashDriver.bin size (patch_crc prints it)
 36 01 .. 76 / 36 02 .. 76 / ...    77                               driver .bin blocks, header included, byte-exact
 37                                 -> 77
@@ -171,7 +182,20 @@ Notes:
 - During a 4KB-sector erase the CPU stalls on flash fetches (single-bank flash; the erase loop
   itself runs from SRAM_L), which delays CAN ISRs by tens of milliseconds - within the CanTp FC
   timeout, invisible to the tester.
-- No UDS 0x27 security layer yet (planned follow-up batch).
+- Security Access (27) is a two-stage unlock: the App (levels 01/02, 2-byte seed) gates the
+  `10 02` handover, the Boot (levels 03/04, 4-byte seed) gates 31/34/36/37 - both answer
+  NRC 0x33 while locked. The security state resets on every session change and across the
+  App->Boot reset, so the Boot re-authenticates with its own levels. Wrong key -> 0x35, a key
+  without a prior seed -> 0x24, the 3rd wrong key -> 0x36 plus a 10s delay (0x37 meanwhile),
+  and every attempt requires a fresh seed; an already-unlocked ECU answers requestSeed with
+  an all-zero seed. The seed/key algorithms are demo-grade (rotate-XOR constants, seeds mix an
+  LCG with the tick counters) - swap `App/src/uds_sec.c` / `Boot/src/boot_security.c` for
+  production; the generic state machine in `Uds.c` does not change.
+- App DID services (22/2E) live in `App/src/uds_did.c` (the Boot answers 7F <sid> 11): the
+  writable DIDs (F180 ECU version, F182 calibration data) are persisted to the external W25Q64
+  (record at `0x00020000`, magic + CRC - see `Documents/Memory_Map.md`); 2E answers 7F 2E 78
+  while the record commits and 6E after the read-back verify, so a written value survives the
+  reset.
 
 ### PC-side flashing tool
 
@@ -185,10 +209,15 @@ default; other adapters via `--interface/--channel/--bitrate`), wrapped by two o
 
 Both batches run the same `--mode auto` flow and are functionally identical: the tool probes
 `10 03` first and routes by itself. A running App answers `50 03` (it requires the extended
-session before handing over - default -> programming alone is NRC 0x24) and is then sent
-`10 02`, which makes it reset silently while the Boot announces `50 02`. A parked Boot refuses
-`10 03` with NRC 0x12 and answers a plain `10 02` directly. The App world / Boot world probe
-repeats for a few seconds, so a handover started while the App is still booting is tolerated.
+session before handing over - default -> programming alone is NRC 0x24), is then unlocked
+via `27 01`/`27 02` (handover gate) and sent `10 02`, which makes it reset silently while the
+Boot announces `50 02`. The tool then unlocks the flashing services with `27 03`/`27 04` -
+the handover reset cleared the security state, so the Boot always re-authenticates here (also
+after the stale-session recovery re-entry). A parked Boot refuses `10 03` with NRC 0x12 and
+answers a plain `10 02` directly. The App world / Boot world probe repeats for a few seconds,
+so a handover started while the App is still booting is tolerated. A board answering 27 with
+NRC 0x11 (pre-security build) is flashed without unlocking; 0x35/0x36/0x37 abort with the NRC
+name (wait 10s or re-power).
 
 Tool requirements (as validated on the reference setup):
 

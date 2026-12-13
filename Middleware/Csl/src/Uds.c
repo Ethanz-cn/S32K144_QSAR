@@ -15,7 +15,7 @@
 #include "Mcu.h"
 #include "oled.h"
 
-#define UDS_SERVICE_TABLE_SIZE 8U
+#define UDS_SERVICE_TABLE_SIZE 9U
 #define UDS_SUPPRESS_RESPONSE  0x80U
 
 typedef void (*Uds_ServiceHandlerType)(const uint8* request, uint16 length);
@@ -58,6 +58,9 @@ static void Uds_ProcessService37(const uint8* request, uint16 length);
 static void Uds_ProcessService22(const uint8* request, uint16 length);
 static void Uds_ProcessService2E(const uint8* request, uint16 length);
 static void Uds_ProcessDid(uint8 slot, const uint8* request, uint16 length);
+static void Uds_ProcessService27(const uint8* request, uint16 length);
+static void Uds_SecurityDelayCheck(void);
+static void Uds_SecurityLockReset(void);
 static void Uds_PendingCancel(void);
 static void Uds_PendingRepeatCheck(void);
 
@@ -127,6 +130,8 @@ static void Uds_P3sTimerCheck(void)
     {
         Uds_StopP3sTimer();
         gSession = UDS_SESSION_DEFAULT;
+        /*silent bus = session gone: the lock goes with it*/
+        Uds_SecurityLockReset();
     }
 }
 
@@ -169,14 +174,29 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
 
     /*App role: 10 02 never switches the session here - the App hands the
     flashing session over to Boot across the reset. No response is sent:
-    Boot owns the 50 02 after restart (see Uds_AnnounceSession)*/
+    Boot owns the 50 02 after restart (see Uds_AnnounceSession).
+    Protected handover: Security Access (27 01/02) in the extended session
+    first - NRC 0x33 while locked. The Boot re-authenticates with its own
+    levels after the reset (per-session security state).*/
     if((gRole == UDS_ROLE_APP) && (subFunction == UDS_SESSION_PROGRAMMING))
     {
+        if(Uds_IsSecurityUnlocked() == FALSE)
+        {
+            Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SECURITY_ACCESS_DENIED);
+            return;
+        }
         Uds_ServiceFinish();
         Uds_RequestBootFlashing(request[1U]);
         return;
     }
 
+    if(subFunction != gSession)
+    {
+        /*session change: the security state resets (ISO 14229) - the lock
+        must be won again in the new session (same-session re-request
+        keeps it, the lock also dies with the P3 fallback below)*/
+        Uds_SecurityLockReset();
+    }
     gSession = subFunction;
     if((request[1U] & UDS_SUPPRESS_RESPONSE) == 0U)
     {
@@ -280,6 +300,14 @@ static void Uds_ProcessFlashing(uint8 slot, const uint8* request, uint16 length)
 {
     if(gFlashingHandlers[slot] != NULL_PTR)
     {
+        /*erase/download are the protected operations: the Boot's Security
+        Access (27 03/04) must have unlocked this programming session
+        first - NRC 0x33 while locked*/
+        if(Uds_IsSecurityUnlocked() == FALSE)
+        {
+            Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SECURITY_ACCESS_DENIED);
+            return;
+        }
         gFlashingHandlers[slot](request, length);
     }
     else
@@ -318,6 +346,178 @@ void Uds_SetFlashingHandlers(const Uds_ServiceHandlerType handlers[4U])
 }
 
 
+/*--------------------Security Access (27)--------------------
+Generic seed/key state machine; the secret algorithm is image-owned and
+registered via Uds_SetSecurityConfig (App 01/02, Boot 03/04). The lock dies
+with the session it was won in: every session change (10 xx, P3 timeout)
+re-locks via Uds_SecurityLockReset, and the App->Boot reset re-locks via
+Uds_Init - each image authenticates its own gate (ISO 14229 per-session
+security state).*/
+static const Uds_SecurityConfigType* gSecConfig;
+static uint8 gSecSeed[UDS_SEC_MAX_SEED_LEN];
+static boolean gSecSeedRequested;
+static boolean gSecUnlocked;
+static uint8 gSecFailCount;
+static uint32 gSecDelayTimerMs;
+
+void Uds_SetSecurityConfig(const Uds_SecurityConfigType* config)
+{
+    gSecConfig = config;
+}
+
+boolean Uds_IsSecurityUnlocked(void)
+{
+    return gSecUnlocked;
+}
+
+/*session change / init: the lock and the half-done seed handshake go, the
+fail counter and delay penalty stay (they guard the wire, not a session)*/
+static void Uds_SecurityLockReset(void)
+{
+    gSecUnlocked = FALSE;
+    gSecSeedRequested = FALSE;
+}
+
+/*delay penalty tick: once the attempt counter ran out, the tester waits
+UDS_SEC_DELAY_MS before anything but NRC 0x37 comes back; expiry clears
+the counter (called from Uds_MainFunction at its own cadence)*/
+static void Uds_SecurityDelayCheck(void)
+{
+    if(gSecDelayTimerMs > UDS_MAIN_FUNCTION_PERIOD_MS)
+    {
+        gSecDelayTimerMs -= UDS_MAIN_FUNCTION_PERIOD_MS;
+    }
+    else if(gSecDelayTimerMs != 0U)
+    {
+        gSecDelayTimerMs = 0U;
+        gSecFailCount = 0U;
+    }
+}
+
+static void Uds_ProcessService27(const uint8* request, uint16 length)
+{
+    uint8 subFunction;
+    uint8 response[2U + UDS_SEC_MAX_SEED_LEN];
+    boolean allZero;
+    uint8 i;
+
+    if(gSecConfig == NULL_PTR)
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SERVICE_NOT_SUPPORTED);
+        return;
+    }
+
+    subFunction = request[1U] & UDS_SUBFUNCTION_MASK;
+    response[0U] = UDS_SERVICE_SECURITY_ACCESS + 0x40U;
+    response[1U] = subFunction;
+
+    if(gSecDelayTimerMs != 0U)
+    {
+        /*in the penalty box: seed and key requests both get the delay NRC*/
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUIRED_TIME_DELAY_NOT_EXPIRED);
+        return;
+    }
+
+    if(subFunction == gSecConfig->requestSeedLevel)
+    {
+        if(length != 2U)
+        {
+            Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+            return;
+        }
+
+        if(Uds_IsSecurityUnlocked() == FALSE)
+        {
+            /*fresh seed, never zero (zero means "already unlocked")*/
+            gSecConfig->getSeed(gSecSeed, gSecConfig->seedLength);
+            allZero = TRUE;
+            for(i = 0U; i < gSecConfig->seedLength; i++)
+            {
+                if(gSecSeed[i] != 0U)
+                {
+                    allZero = FALSE;
+                }
+            }
+            if(allZero == TRUE)
+            {
+                gSecSeed[gSecConfig->seedLength - 1U] = 1U;
+            }
+            gSecSeedRequested = TRUE;
+            for(i = 0U; i < gSecConfig->seedLength; i++)
+            {
+                response[2U + i] = gSecSeed[i];
+            }
+        }
+        else
+        {
+            /*already unlocked: the conventional all-zero seed answer*/
+            for(i = 0U; i < gSecConfig->seedLength; i++)
+            {
+                response[2U + i] = 0U;
+            }
+        }
+
+        if((request[1U] & UDS_SUPPRESS_RESPONSE) == 0U)
+        {
+            Uds_SendRsp(response, (uint16)(2U + gSecConfig->seedLength));
+        }
+        else
+        {
+            Uds_ServiceFinish();
+        }
+        return;
+    }
+
+    if(subFunction == gSecConfig->sendKeyLevel)
+    {
+        if(length != (uint16)(2U + gSecConfig->seedLength))
+        {
+            Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+            return;
+        }
+
+        if(gSecSeedRequested == FALSE)
+        {
+            /*a key without a prior seed request is a sequence error*/
+            Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR);
+            return;
+        }
+
+        if(gSecConfig->verifyKey(gSecSeed, &request[2U], gSecConfig->seedLength) == TRUE)
+        {
+            gSecUnlocked = TRUE;
+            gSecSeedRequested = FALSE;
+            gSecFailCount = 0U;
+            if((request[1U] & UDS_SUPPRESS_RESPONSE) == 0U)
+            {
+                Uds_SendRsp(response, 2U);
+            }
+            else
+            {
+                Uds_ServiceFinish();
+            }
+        }
+        else
+        {
+            gSecSeedRequested = FALSE;   /*every attempt needs a fresh seed*/
+            gSecFailCount++;
+            if(gSecFailCount >= UDS_SEC_MAX_FAIL_ATTEMPTS)
+            {
+                gSecDelayTimerMs = UDS_SEC_DELAY_MS;
+                Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_EXCESS_NUMBER_OF_ATTEMPTS);
+            }
+            else
+            {
+                Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INVALID_KEY);
+            }
+        }
+        return;
+    }
+
+    Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SUB_FUNCTION_NOT_SUPPORTED);
+}
+
+
 static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
 {
     {
@@ -339,6 +539,13 @@ static const Uds_ServiceTableType gServiceTable[UDS_SERVICE_TABLE_SIZE] =
         TRUE,
         {UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING, UDS_SESSION_EXTENDED},
         Uds_ProcessService2E,
+        NULL_PTR
+    },
+    {
+        UDS_SERVICE_SECURITY_ACCESS,
+        FALSE,
+        {UDS_SESSION_EXTENDED, UDS_SESSION_PROGRAMMING, UDS_SESSION_PROGRAMMING},
+        Uds_ProcessService27,
         NULL_PTR
     },
     {
@@ -508,6 +715,11 @@ void Uds_Init(Uds_RoleType role, uint8 initialSession)
     gNewRequest = FALSE;
     gEcuResetPending = FALSE;
     gResponseFinished = TRUE;
+    /*security starts locked on every boot/session restore; the registered
+    config (like the handler registrations) survives Uds_Init*/
+    Uds_SecurityLockReset();
+    gSecFailCount = 0U;
+    gSecDelayTimerMs = 0U;
     CanTp_Init();
     CanTp_SetRxIndicationCb(Uds_RxIndication);
     CanTp_SetTxConfirmationCb(Uds_TxConfirmation);
@@ -532,6 +744,7 @@ void Uds_MainFunction(void)
 
     Uds_P2sTimerCheck();
     Uds_P3sTimerCheck();
+    Uds_SecurityDelayCheck();
     Uds_PendingRepeatCheck();
 }
 

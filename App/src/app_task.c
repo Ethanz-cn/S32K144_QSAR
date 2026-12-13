@@ -16,6 +16,7 @@
 /* USER CODE BEGIN Includes */
 #include "ext_flash.h"
 #include "uds_did.h"
+#include "uds_sec.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -187,6 +188,8 @@ void RTOS_CyclicTask_5ms(void *argument)
     DID values from the W25Q64 record and register the handlers, before the
     first request can be answered*/
     UdsDid_Init();
+    /*Security Access (27 01/02) algorithm: arms the 10 02 handover gate*/
+    UdsSec_Init();
     /*App role: default/programming/extended sessions. 10 02 out of the
     extended session resets into Boot (no response, Boot announces the
     50 02 after restart), see Boot_Handshake.h*/

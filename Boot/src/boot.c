@@ -14,6 +14,7 @@
 #include "boot.h"
 #include "Boot_Handshake.h"
 #include "boot_mcal.h"
+#include "boot_security.h"
 #include "Fl.h"
 #include "Crc32.h"
 #include "AppImageInfo.h"
@@ -198,6 +199,11 @@ int main(void)
         };
         Uds_SetFlashingHandlers(flashingHandlers);
     }
+    /*Security Access (27 03/04) algorithm: arms the flashing-services gate
+    (31/34/36/37 answer NRC 0x33 until this session is unlocked). The App's
+    unlock died with the reset - per-session security state, the tester
+    re-authenticates here before erasing/downloading*/
+    BootSec_Init();
 
     {
         uint32_t lastTick = gBootTick5ms;
