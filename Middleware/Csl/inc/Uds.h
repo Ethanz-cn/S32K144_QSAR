@@ -33,6 +33,7 @@ typedef void (*Uds_ServiceHandlerType)(const uint8* request, uint16 length);
 #define UDS_SERVICE_DIAGNOSTIC_SESSION_CONTROL       0x10U
 #define UDS_SERVICE_ECU_RESET                        0x11U
 #define UDS_SERVICE_READ_DATA_BY_IDENTIFIER          0x22U
+#define UDS_SERVICE_SECURITY_ACCESS                  0x27U
 #define UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER         0x2EU
 #define UDS_SERVICE_ROUTINE_CONTROL                  0x31U
 #define UDS_SERVICE_REQUEST_DOWNLOAD                 0x34U
@@ -70,6 +71,10 @@ the checksum step); 0xFF02 is this project's RAM flash driver start
 #define UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR      0x24U
 #define UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE        0x31U
 #define UDS_NEG_RESPONSE_CONDITIONS_NOT_CORRECT      0x22U
+#define UDS_NEG_RESPONSE_SECURITY_ACCESS_DENIED      0x33U
+#define UDS_NEG_RESPONSE_INVALID_KEY                 0x35U
+#define UDS_NEG_RESPONSE_EXCESS_NUMBER_OF_ATTEMPTS   0x36U
+#define UDS_NEG_RESPONSE_REQUIRED_TIME_DELAY_NOT_EXPIRED 0x37U
 #define UDS_NEG_RESPONSE_GENERAL_PROGRAMMING_FAILURE 0x72U
 #define UDS_NEG_RESPONSE_UPLOAD_DOWNLOAD_NOT_ACCEPTED 0x70U
 #define UDS_NEG_RESPONSE_TRANSFER_DATA_SUSPENDED     0x71U
@@ -114,5 +119,36 @@ download module (Boot/src/Fl.c): the Boot registers them at flash-mode
 entry. Until registered - or in the App image, which never sits in the
 programming session - the four services answer 7F <sid> 11.*/
 void Uds_SetFlashingHandlers(const Uds_ServiceHandlerType handlers[4U]);
+
+/*DID service handlers (22/2E), owned by the App's DID module (App/src/
+uds_did.c): the App registers them at startup together with the external-
+flash backing store. Until registered - in the Boot image, which has no
+external flash - the two services answer 7F <sid> 11.*/
+void Uds_SetDidHandlers(const Uds_ServiceHandlerType handlers[2U]);
+
+/*Security Access (27): the seed/key state machine (seed request -> key
+check, attempt counter, delay penalty, per-session lock) lives in the
+generic layer; only the SECRET ALGORITHM is image-owned, registered here.
+The App arms levels 01/02 (2-byte seed) at startup, the Boot arms 03/04
+(4-byte seed) at flash-mode entry - the unlock never crosses the reset
+between the images, ISO 14229 resets the security state per session.
+Gates: App 10 02 handover and the Boot flashing services (31/34/36/37)
+answer NRC 0x33 while locked; NULL_PTR resets to unconfigured (27 -> 0x11).*/
+#define UDS_SEC_MAX_FAIL_ATTEMPTS                    3U
+#define UDS_SEC_DELAY_MS                             10000U
+#define UDS_SEC_MAX_SEED_LEN                         4U
+
+typedef struct
+{
+    uint8 requestSeedLevel;  /*odd sub-function, e.g. 0x01*/
+    uint8 sendKeyLevel;      /*even sub-function, e.g. 0x02*/
+    uint8 seedLength;        /*bytes (<= UDS_SEC_MAX_SEED_LEN); the key has
+                               the same length and travels big-endian*/
+    void (*getSeed)(uint8* seed, uint8 len);   /*fresh non-zero seed*/
+    boolean (*verifyKey)(const uint8* seed, const uint8* key, uint8 len);
+} Uds_SecurityConfigType;
+
+void Uds_SetSecurityConfig(const Uds_SecurityConfigType* config);
+boolean Uds_IsSecurityUnlocked(void);
 
 #endif /* UDS_H */

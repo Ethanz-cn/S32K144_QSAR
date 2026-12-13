@@ -79,6 +79,46 @@ void Boot_EnableIrq_Boot(void)
     NVIC_EnableIRQ(CAN0_ORed_16_31_MB_IRQn);
 }
 
+/*Quiesce what Boot_InitMcal armed, called from Boot_JumpToApp right before
+the handover. Why this is mandatory: the App unmasks interrupts (cpsie i in
+Reset_Handler) long before its own Mcu/Gpt/Can init runs, and Mcu_InitClock
+-> Mcu_PCC_PeripheralConfig disables every peripheral clock gate (CGC bit)
+before re-enabling it. A live boot LPIT0 tick landing inside that gate-off
+window makes the App's own Gpt ISR read LPIT0 registers through a disabled
+clock - bus error, HardFault, and the App never comes up (the OLED keeps
+showing the boot screen). Order matters too: PRIMASK only holds a line
+until the App's cpsie i, so the sources must stop first (no re-pending
+behind the NVIC masks) and any already-pending line must be cleared
+(nvic.h carries no ClearPending API - ICPR is written directly, same
+pattern as the raw ISER/ICER access in nvic.c)*/
+void Boot_QuiesceMcal(void)
+{
+    /*LPIT0 ch0 (the 5ms UDS tick): Gpt_StopTimer clears TEN (counter
+    stops, no new timeouts can arise) and clears the stale TIF (w1c) in
+    one call - after this the interrupt line cannot assert again*/
+    Gpt_StopTimer(GptConf_GptChannelConfiguration_GptChannelConfiguration_0);
+
+    /*CAN0: freeze the controller (no MB completions / RX while the App
+    brings up). Synchronous IPW call; the App's Can_Init soft-reset
+    re-owns the module afterwards*/
+    (void)Can_SetControllerMode(CanConf_CanController_CanController_0,
+                                CAN_CS_STOPPED);
+
+    /*NVIC: disable the three lines this image enabled, then clear anything
+    already pending - a tick or frame that arrived before this point would
+    otherwise be taken by the App on its first cpsie i, before its drivers
+    exist (same crash class as the LPIT0 gate-off window above)*/
+    NVIC_DisableIRQ(LPIT0_Ch0_IRQn);
+    NVIC_DisableIRQ(CAN0_ORed_0_15_MB_IRQn);
+    NVIC_DisableIRQ(CAN0_ORed_16_31_MB_IRQn);
+    S32_NVIC->ICPR[(((uint32_t)LPIT0_Ch0_IRQn) >> 5U)] =
+        (1UL << (((uint32_t)LPIT0_Ch0_IRQn) & 31UL));
+    S32_NVIC->ICPR[(((uint32_t)CAN0_ORed_0_15_MB_IRQn) >> 5U)] =
+        (1UL << (((uint32_t)CAN0_ORed_0_15_MB_IRQn) & 31UL));
+    S32_NVIC->ICPR[(((uint32_t)CAN0_ORed_16_31_MB_IRQn) >> 5U)] =
+        (1UL << (((uint32_t)CAN0_ORed_16_31_MB_IRQn) & 31UL));
+}
+
 /*Interrupt handlers: boot keeps its own strong definitions. The App keeps
 its copies in Hal_IRQ.c (the two images never link together)*/
 void CAN0_ORed_0_15_MB_IRQHandler(void)

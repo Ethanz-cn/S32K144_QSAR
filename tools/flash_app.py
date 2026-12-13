@@ -6,6 +6,13 @@ S32K144_QSAR UDS flashing tester (PC side).
 Flashes the App image into a board running the QSAR bootloader, following
 the exact flow the firmware implements (see Documents/Memory_Map.md):
 
+  0. unlock both security gates       27 01/02 in the App extended session
+                                      (arms the 10 02 handover, NRC 0x33
+                                      while locked), then 27 03/04 in the
+                                      Boot programming session (arms the
+                                      31/34/36/37 flashing services; the
+                                      handover reset cleared the security
+                                      state, so the Boot re-authenticates)
   1. enter programming session        10 02 -> 50 02 (direct in Boot, or via
                                       App handover: App resets silently and
                                       Boot announces the 50 02)
@@ -92,12 +99,31 @@ NRC_NAMES = {
     0x22: "conditionsNotCorrect",
     0x24: "requestSequenceError",
     0x31: "requestOutOfRange",
+    0x33: "securityAccessDenied",
+    0x35: "invalidKey",
+    0x36: "excessNumberOfAttempts",
+    0x37: "requiredTimeDelayNotExpired",
     0x70: "uploadDownloadNotAccepted",
     0x71: "transferDataSuspended",
     0x72: "generalProgrammingFailure",
     0x73: "wrongBlockSequenceCounter",
     0x78: "requestCorrectlyReceived-ResponsePending",
 }
+
+# Security Access (27) demo algorithms - must mirror the firmware exactly:
+# App/src/uds_sec.c (levels 01/02) and Boot/src/boot_security.c (03/04).
+SEC16_KEY_XOR = 0x5A17
+SEC32_KEY_XOR = 0x9E3779B9
+
+
+def key16(seed):
+    """App sendKey: rotate-left-3 then XOR, 16-bit."""
+    return (((seed << 3) & 0xFFFF) | (seed >> 13)) ^ SEC16_KEY_XOR
+
+
+def key32(seed):
+    """Boot sendKey: rotate-left-7 then XOR, 32-bit."""
+    return (((seed << 7) & 0xFFFFFFFF) | (seed >> 25)) ^ SEC32_KEY_XOR
 
 
 def log(msg):
@@ -325,6 +351,64 @@ class UdsTester:
         return rsp
 
 
+def _security_roundtrip(u, payload):
+    """One 27 exchange (no pending possible on 27): send, wait, return the
+    raw response - the caller interprets positives AND negatives."""
+    u.tp.send(payload)
+    rsp = u.tp.recv(timeout=1.0)
+    if rsp is None:
+        raise TimeoutError("no response to %s"
+                           % " ".join("%02X" % b for b in payload))
+    return rsp
+
+
+def security_unlock(u, seed_sid, key_sid, derive, seed_len, label):
+    """Security Access exchange (27 <seedSid> -> 27 <keySid>).
+
+    NRC 0x11 on the seed request means the board runs a pre-security build
+    (no config registered) - there is no gate, so the unlock is skipped and
+    the flow continues. Any other negative aborts with its NRC name: 0x24
+    (key without seed - internal bug), 0x35/0x36/0x37 (wrong key / locked
+    out / delay running - wait 10s or re-power the board).
+
+    An all-zero seed means the ECU is already unlocked (firmware convention):
+    the sendKey step is skipped - sending a key there would answer 0x24."""
+    rsp = _security_roundtrip(u, [0x27, seed_sid])
+    if rsp[0] == 0x7F:
+        if len(rsp) >= 3 and rsp[2] == 0x11:
+            log("    %s: 27 refused (NRC 0x11) - pre-security build, "
+                "no gate to unlock" % label)
+            return False
+        raise RuntimeError("%s unlock failed: %s" % (label, nrc_desc(rsp)))
+    if list(rsp[:2]) != [0x67, seed_sid] or len(rsp) != 2 + seed_len:
+        raise RuntimeError("%s: unexpected 27 %02X response %s"
+                           % (label, seed_sid, nrc_desc(rsp)))
+
+    seed = int.from_bytes(bytes(rsp[2:]), "big")
+    if seed == 0:
+        log("    %s: zero seed - already unlocked" % label)
+        return True
+
+    key = derive(seed)
+    log("    %s: seed 0x%0*X -> key 0x%0*X"
+        % (label, seed_len * 2, seed, seed_len * 2, key))
+    rsp = _security_roundtrip(u, [0x27, key_sid] + list(key.to_bytes(seed_len, "big")))
+    if list(rsp[:2]) != [0x67, key_sid]:
+        raise RuntimeError("%s sendKey rejected: %s" % (label, nrc_desc(rsp)))
+    log("    %s: unlocked (%02X %02X accepted)" % (label, 0x67, key_sid))
+    return True
+
+
+def security_unlock_app(u):
+    """App gate: 27 01/02 arms the 10 02 programming handover."""
+    return security_unlock(u, 0x01, 0x02, key16, 2, "app handover gate")
+
+
+def security_unlock_boot(u):
+    """Boot gate: 27 03/04 arms the flashing services (31/34/36/37)."""
+    return security_unlock(u, 0x03, 0x04, key32, 4, "flashing services")
+
+
 def reset_ecu(u):
     """11 01 first: whatever state the board is in (armed driver, half-closed
     download, running App), a reset brings it to a known place - the App if
@@ -340,16 +424,22 @@ def reset_ecu(u):
 
 
 def enter_flash_session(u, mode="auto"):
-    """Enter the Boot programming session.
+    """Enter the Boot programming session, unlocked for flashing.
 
     auto/app: probe with 10 03 first. A running App answers 50 03 (it needs
     the extended session before handing over - default->programming alone is
-    NRC 0x24), then 10 02 makes it write the handshake and reset silently
-    while the Boot announces the 50 02 after restart. A parked Boot refuses
-    10 03 with NRC 0x12; a plain 10 02 then answers 50 02 directly. Silence
-    means the App is still coming up (its OLED path costs seconds) - keep
-    probing for a while before concluding.
-    boot: skip the probe (board known to sit in the Boot flashing session)."""
+    NRC 0x24), then 27 01/02 unlock the handover gate and 10 02 makes it
+    write the handshake and reset silently while the Boot announces the
+    50 02 after restart. A parked Boot refuses 10 03 with NRC 0x12; a plain
+    10 02 then answers 50 02 directly. Silence means the App is still coming
+    up (its OLED path costs seconds) - keep probing for a while before
+    concluding.
+    boot: skip the probe (board known to sit in the Boot flashing session).
+
+    After the 50 02 in every path the Boot flashing services are unlocked
+    (27 03/04): the security state died with the handover reset, and this
+    also covers the stale-session recovery, which re-enters through this
+    function."""
     log("[1] entering programming session...")
 
     if mode != "boot":
@@ -359,7 +449,8 @@ def enter_flash_session(u, mode="auto"):
             u.tp.send([0x10, 0x03])
             rsp = u.tp.recv(timeout=0.5)
             if rsp is not None and list(rsp[:2]) == [0x50, 0x03]:
-                log("    App alive (50 03) - handing over to Boot (10 02)")
+                log("    App alive (50 03) - unlocking the handover, then 10 02")
+                security_unlock_app(u)
                 u.tp.send([0x10, 0x02])
                 routed = True
             elif rsp is not None and rsp[0] == 0x7F:
@@ -384,6 +475,9 @@ def enter_flash_session(u, mode="auto"):
             continue
         if list(rsp[:2]) == [0x50, 0x02]:
             log("    in programming session (50 02)")
+            # fresh session, fresh lock: the flashing services stay NRC
+            # 0x33-gated until this succeeds
+            security_unlock_boot(u)
             return
         if rsp[0] == 0x7F:
             raise RuntimeError("session entry refused: %s" % nrc_desc(rsp))

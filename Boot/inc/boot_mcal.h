@@ -19,5 +19,6 @@ extern volatile uint32_t gBootTick5ms;
 
 void Boot_InitMcal(void);
 void Boot_EnableIrq_Boot(void);
+void Boot_QuiesceMcal(void);
 
 #endif
