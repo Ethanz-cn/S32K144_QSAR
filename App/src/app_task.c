@@ -15,6 +15,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "ext_flash.h"
+#include "uds_did.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -182,6 +183,10 @@ void RTOS_CyclicTask_1ms(void *argument)
 void RTOS_CyclicTask_5ms(void *argument)
 {
     Flex_CanRxQueueInit();
+    /*DID services (22/2E) live in the App (uds_did.c): restore the writable
+    DID values from the W25Q64 record and register the handlers, before the
+    first request can be answered*/
+    UdsDid_Init();
     /*App role: default/programming/extended sessions. 10 02 out of the
     extended session resets into Boot (no response, Boot announces the
     50 02 after restart), see Boot_Handshake.h*/
@@ -189,6 +194,10 @@ void RTOS_CyclicTask_5ms(void *argument)
     for(;;)
     {
         Uds_MainFunction();
+        /*DID persist job: runs in this same task so UDS/CanTp state stays
+        single-context; the erase wait yields 1ms per poll, lower-priority
+        tasks keep running; the pending 2E gets its final response here*/
+        UdsDid_MainFunction();
         g_5ms_cnt++;
         osDelay(5);
     }

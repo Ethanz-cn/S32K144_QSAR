@@ -115,4 +115,10 @@ entry. Until registered - or in the App image, which never sits in the
 programming session - the four services answer 7F <sid> 11.*/
 void Uds_SetFlashingHandlers(const Uds_ServiceHandlerType handlers[4U]);
 
+/*DID service handlers (22/2E), owned by the App's DID module (App/src/
+uds_did.c): the App registers them at startup together with the external-
+flash backing store. Until registered - in the Boot image, which has no
+external flash - the two services answer 7F <sid> 11.*/
+void Uds_SetDidHandlers(const Uds_ServiceHandlerType handlers[2U]);
+
 #endif /* UDS_H */

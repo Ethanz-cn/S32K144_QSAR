@@ -5,10 +5,12 @@
  * Description: Uds module tests on the host: role-based session support,
  *              the 10 02 App->Boot handover (handshake record + immediate
  *              reset, no response), Boot-side 10 02/announce, ECUReset
- *              response-then-reset ordering and the P3 fallback timer.
- *              Requests are injected through the real CanIf RX queue and
- *              responses are asserted on the captured Can_Write frames -
- *              the same bytes a tester would see on the bus.
+ *              response-then-reset ordering and the P3 fallback timer,
+ *              plus the 22/2E handler registration (NRC 0x11 until
+ *              registered, the NRC 0x78 pending flow the App's flash-backed
+ *              2E uses). Requests are injected through the real CanIf RX
+ *              queue and responses are asserted on the captured Can_Write
+ *              frames - the same bytes a tester would see on the bus.
  *-----------------------------------------------------------------------------
  */
 
@@ -29,11 +31,60 @@ static const uint8 EXP_POS_EXTENDED[] = {0x06U, 0x50U, 0x03U, 0x00U, 0x32U, 0x01
 static const uint8 EXP_NRC_SEQ[]      = {0x03U, 0x7FU, 0x10U, 0x24U, 0x00U, 0x00U, 0x00U, 0x00U};
 static const uint8 EXP_NRC_SUBFN[]    = {0x03U, 0x7FU, 0x10U, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U};
 static const uint8 EXP_NRC_SVC[]      = {0x03U, 0x7FU, 0x35U, 0x11U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_22_SVC[]   = {0x03U, 0x7FU, 0x22U, 0x11U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_2E_SVC[]   = {0x03U, 0x7FU, 0x2EU, 0x11U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC_2E_SESS[]  = {0x03U, 0x7FU, 0x2EU, 0x12U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_NRC78_2E[]     = {0x03U, 0x7FU, 0x2EU, 0x78U, 0x00U, 0x00U, 0x00U, 0x00U};
+static const uint8 EXP_POS_2E[]       = {0x03U, 0x6EU, 0xF1U, 0x80U, 0x00U, 0x00U, 0x00U, 0x00U};
+
+/*---- stub DID handlers (the App's uds_did.c is not in the host build):
+keep the 22 multiframe segmentation coverage alive and exercise the 78
+pending flow the flash-backed 2E relies on ----*/
+
+static const Uds_ServiceHandlerType gNoDidHandlers[2U] = {NULL_PTR, NULL_PTR};
+
+static uint8 gStubEcuVersion[4U];
+
+static void stub_read_22(const uint8* request, uint16 length)
+{
+    static uint8 response[3U + 17U];
+    static const uint8 vin[17U] =
+    {
+        'S', '3', '2', 'K', '1', '4', '4', '-', 'Q', 'S', 'A', 'R', '-', '0', '0', '0', '1'
+    };
+
+    (void)length;
+    response[0U] = 0x62U;
+    response[1U] = request[1U];
+    response[2U] = request[2U];
+    (void)memcpy(&response[3U], vin, sizeof(vin));
+    Uds_SendRsp(response, (uint16)(3U + sizeof(vin)));
+}
+
+/*2E shaped like the App's flash-backed handler: RAM copy first, 78 out
+now, the caller plays the persist job and closes with
+Uds_SendPendingFinal (final 6E or negative) once the job is done*/
+static void stub_write_2e(const uint8* request, uint16 length)
+{
+    if(length != 7U)   /*2E F1 80 + 4 data bytes*/
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+        return;
+    }
+
+    (void)memcpy(gStubEcuVersion, &request[3U], sizeof(gStubEcuVersion));
+    Uds_PendingStart();
+}
+
+static const Uds_ServiceHandlerType gStubDidHandlers[2U] = {stub_read_22, stub_write_2e};
 
 /*---- helpers ----*/
 
 static void uds_setup(Uds_RoleType role, uint8 session)
 {
+    /*reset the DID handlers: the registration state must not leak between
+    cases, tests that need them register the stubs explicitly*/
+    Uds_SetDidHandlers(gNoDidHandlers);
     Uds_Init(role, session);
     CanStub_TxReset();
     McuStub_ResetClear();
@@ -208,6 +259,7 @@ static void test_read_vin_did_multiframe_response(void)
     const uint8 exp2[] = {0x22U, 'A', 'R', '-', '0', '0', '0', '1'};
 
     uds_setup(UDS_ROLE_APP, UDS_SESSION_DEFAULT);
+    Uds_SetDidHandlers(gStubDidHandlers);
     send_request(req, 4U);
     TF_ASSERT_EQ(CanStub_TxCaptured(), 1);   /*FF flushed with the request pass*/
     TF_ASSERT_MEM(CanStub_TxFrame(0), exp0, 8);
@@ -239,6 +291,67 @@ static void test_unknown_service_gets_service_not_supported(void)
     TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_SVC, 8);
 }
 
+/*---- DID service registration (App owns 22/2E via uds_did.c) ----*/
+
+static void test_did_unregistered_get_service_not_supported(void)
+{
+    const uint8 req22[] = {0x03U, 0x22U, 0xF1U, 0x90U};
+    const uint8 req2e[] = {0x03U, 0x2EU, 0xF1U, 0x80U};
+
+    /*Boot never registers DID handlers: both services answer 7F <sid> 11*/
+    uds_setup(UDS_ROLE_BOOT, UDS_SESSION_PROGRAMMING);
+    send_request(req22, 4U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_22_SVC, 8);
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    send_request(req2e, 4U);
+    TF_ASSERT_MEM(CanStub_TxFrame(1), EXP_NRC_2E_SVC, 8);
+}
+
+static void test_2e_default_session_not_supported(void)
+{
+    const uint8 req[] = {0x02U, 0x2EU, 0xF1U, 0x80U};
+
+    /*2E is gated to programming/extended in the service table - the
+    session check fires before the (unregistered) handler would*/
+    uds_setup(UDS_ROLE_BOOT, UDS_SESSION_DEFAULT);
+    send_request(req, 4U);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC_2E_SESS, 8);
+    TF_ASSERT_EQ(Uds_PendingIsActive(), FALSE);
+}
+
+static void test_2e_pending_flow_78_then_final(void)
+{
+    /*07 = SF carrying 7 payload bytes: 2E F1 80 + 4 data bytes (the stub's
+    DID length) - a single-frame request keeps the injection simple*/
+    const uint8 req[] = {0x07U, 0x2EU, 0xF1U, 0x80U, '9', '.', '9', '9'};
+    const uint8 expectWritten[4U] = {'9', '.', '9', '9'};
+    uint8 finalResp[3U];
+
+    uds_setup(UDS_ROLE_BOOT, UDS_SESSION_PROGRAMMING);
+    Uds_SetDidHandlers(gStubDidHandlers);
+    send_request(req, 8U);
+    /*the handler pended (like the App's flash-backed 2E) and the 78 is
+    already on the bus: CanTp_MainFunction drains the RX queue first, the
+    armed SF goes out with the state machine in the same pass*/
+    TF_ASSERT_EQ(CanStub_TxCaptured(), 1);
+    TF_ASSERT_MEM(CanStub_TxFrame(0), EXP_NRC78_2E, 8);
+    TF_ASSERT_EQ(Uds_PendingIsActive(), TRUE);
+    TF_ASSERT_MEM(gStubEcuVersion, expectWritten, 4U);
+
+    /*the "persist job" finished: confirm the 78 (CanTp back to idle), then
+    close the service with the final positive response*/
+    CanIf_TxConfirmation(Pdu_Tx_Uds);
+    finalResp[0U] = 0x6EU;
+    finalResp[1U] = 0xF1U;
+    finalResp[2U] = 0x80U;
+    Uds_SendPendingFinal(finalResp, 3U);
+    TF_ASSERT_EQ(CanStub_TxCaptured(), 1);   /*armed, flushed on the next pass*/
+    Uds_MainFunction();
+    TF_ASSERT_EQ(CanStub_TxCaptured(), 2);
+    TF_ASSERT_MEM(CanStub_TxFrame(1), EXP_POS_2E, 8);
+    TF_ASSERT_EQ(Uds_PendingIsActive(), FALSE);
+}
+
 static const tf_case gCases[] =
 {
     {"uds/app default 10 02 -> NRC 0x24", test_app_default_10_02_is_sequence_error},
@@ -253,6 +366,9 @@ static const tf_case gCases[] =
     {"uds/11 01 responds 51 01, resets after TxConfirmation", test_ecu_reset_responds_then_resets},
     {"uds/22 F1 90 VIN multiframe response", test_read_vin_did_multiframe_response},
     {"uds/unknown service -> NRC 0x11", test_unknown_service_gets_service_not_supported},
+    {"uds/did unregistered 22/2E -> NRC 0x11", test_did_unregistered_get_service_not_supported},
+    {"uds/2E default session -> NRC 0x12", test_2e_default_session_not_supported},
+    {"uds/2E stub pending flow 78 -> final 6E", test_2e_pending_flow_78_then_final},
 };
 
 int run_uds_tests(void)

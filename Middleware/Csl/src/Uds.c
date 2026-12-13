@@ -9,15 +9,13 @@
  *-----------------------------------------------------------------------------
  */
 
-#include <string.h>
 #include "Uds.h"
 #include "Boot_Handshake.h"
 #include "CanTp.h"
 #include "Mcu.h"
+#include "oled.h"
 
 #define UDS_SERVICE_TABLE_SIZE 8U
-#define UDS_DID_TABLE_SIZE     4U
-#define UDS_DID_RESPONSE_MAX_LENGTH  64U
 #define UDS_SUPPRESS_RESPONSE  0x80U
 
 typedef void (*Uds_ServiceHandlerType)(const uint8* request, uint16 length);
@@ -57,63 +55,16 @@ static void Uds_ProcessService31(const uint8* request, uint16 length);
 static void Uds_ProcessService34(const uint8* request, uint16 length);
 static void Uds_ProcessService36(const uint8* request, uint16 length);
 static void Uds_ProcessService37(const uint8* request, uint16 length);
+static void Uds_ProcessService22(const uint8* request, uint16 length);
+static void Uds_ProcessService2E(const uint8* request, uint16 length);
+static void Uds_ProcessDid(uint8 slot, const uint8* request, uint16 length);
 static void Uds_PendingCancel(void);
 static void Uds_PendingRepeatCheck(void);
-
-static const uint8 gVinData[17U] =
-{
-    'S', '3', '2', 'K', '1', '4', '4', '-', 'Q', 'S', 'A', 'R', '-', '0', '0', '0', '1'
-};
-
-static const uint8 gHwData[4U] =
-{
-    'H', 'W', '0', '1'
-};
-
-typedef struct
-{
-    uint16 did;
-    uint16 dataLength;
-    const uint8* readData;
-    uint8* writeData;
-} Uds_DidTableType;
-
-static uint8 gEcuVersion[4U] = {'1', '.', '0', '0'};
-static uint8 gCalibrationData[16U] =
-{
-    0x00U, 0x01U, 0x02U, 0x03U, 0x04U, 0x05U, 0x06U, 0x07U,
-    0x08U, 0x09U, 0x0AU, 0x0BU, 0x0CU, 0x0DU, 0x0EU, 0x0FU
-};
-
-static const Uds_DidTableType gDidTable[UDS_DID_TABLE_SIZE] =
-{
-    {UDS_DID_VIN, sizeof(gVinData), gVinData, NULL_PTR},
-    {UDS_DID_HARDWARE_VERSION, sizeof(gHwData), gHwData, NULL_PTR},
-    {UDS_DID_ECU_VERSION, sizeof(gEcuVersion), gEcuVersion, gEcuVersion},
-    {UDS_DID_CALIBRATION_DATA, sizeof(gCalibrationData), gCalibrationData, gCalibrationData}
-};
-
-static uint8 gUdsDidResponse[UDS_DID_RESPONSE_MAX_LENGTH];
 
 void Uds_SendNegative(uint8 serviceId, uint8 responseCode)
 {
     uint8 response[3U] = {0x7FU, serviceId, responseCode};
     Uds_SendRsp(response, 3U);
-}
-
-static const Uds_DidTableType* Uds_FindDid(uint16 did)
-{
-    uint8 index;
-
-    for(index = 0U; index < UDS_DID_TABLE_SIZE; index++)
-    {
-        if(gDidTable[index].did == did)
-        {
-            return &gDidTable[index];
-        }
-    }
-
-    return NULL_PTR;
 }
 
 static void Uds_StartP2sTimer(void)
@@ -237,66 +188,42 @@ static void Uds_ProcessService10(const uint8* request, uint16 length)
     }
 }
 
+/*the DID services (22/2E) are App-owned: the App registers their handlers
+at startup (Uds_SetDidHandlers) together with the external-flash backing
+store. The generic layer carries no DID knowledge, so until handlers are
+registered - or in the Boot image, which has no external flash - the two
+services answer 7F <sid> 11, the same discipline as the flashing services*/
+static Uds_ServiceHandlerType gDidHandlers[2U]; /*22, 2E*/
+
+static void Uds_ProcessDid(uint8 slot, const uint8* request, uint16 length)
+{
+    if(gDidHandlers[slot] != NULL_PTR)
+    {
+        gDidHandlers[slot](request, length);
+    }
+    else
+    {
+        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_SERVICE_NOT_SUPPORTED);
+    }
+}
+
 static void Uds_ProcessService22(const uint8* request, uint16 length)
 {
-    uint16 did;
-    const Uds_DidTableType* didEntry;
-
-    if(length != 3U)
-    {
-        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
-        return;
-    }
-
-    did = (uint16)(((uint16)request[1U] << 8U) | request[2U]);
-    didEntry = Uds_FindDid(did);
-
-    if((didEntry == NULL_PTR) || (didEntry->readData == NULL_PTR))
-    {
-        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE);
-        return;
-    }
-
-    gUdsDidResponse[0U] = UDS_SERVICE_READ_DATA_BY_IDENTIFIER + 0x40U;
-    gUdsDidResponse[1U] = request[1U];
-    gUdsDidResponse[2U] = request[2U];
-    if((didEntry->dataLength + 3U) > UDS_DID_RESPONSE_MAX_LENGTH)
-    {
-        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_GENERAL_PROGRAMMING_FAILURE);
-        return;
-    }
-    (void)memcpy(&gUdsDidResponse[3U], didEntry->readData, didEntry->dataLength);
-    Uds_SendRsp(gUdsDidResponse, (uint16)(didEntry->dataLength + 3U));
+    Uds_ProcessDid(0U, request, length);
 }
 
 static void Uds_ProcessService2E(const uint8* request, uint16 length)
 {
-    uint16 did;
-    uint16 dataLength;
-    const Uds_DidTableType* didEntry;
+    Uds_ProcessDid(1U, request, length);
+}
 
-    if(length < 4U)
+void Uds_SetDidHandlers(const Uds_ServiceHandlerType handlers[2U])
+{
+    uint8 i;
+    for(i = 0U; i < 2U; i++)
     {
-        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
-        return;
+        gDidHandlers[i] = handlers[i];
     }
-
-    did = (uint16)(((uint16)request[1U] << 8U) | request[2U]);
-    dataLength = length - 3U;
-    didEntry = Uds_FindDid(did);
-
-    if((didEntry == NULL_PTR) || (didEntry->writeData == NULL_PTR) ||
-       (dataLength != didEntry->dataLength))
-    {
-        Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE);
-        return;
-    }
-
-    (void)memcpy(didEntry->writeData, &request[3U], dataLength);
-    gUdsDidResponse[0U] = UDS_SERVICE_WRITE_DATA_BY_IDENTIFIER + 0x40U;
-    gUdsDidResponse[1U] = request[1U];
-    gUdsDidResponse[2U] = request[2U];
-    Uds_SendRsp(gUdsDidResponse, 3U);
 }
 
 /*ECUReset (0x11): sub 0x01 hard / 0x02 keyOffOn / 0x03 soft reset. All
@@ -552,6 +479,9 @@ static void Uds_RequestBootFlashing(uint8 subFunctionByte)
     BOOT_HANDSHAKE->cmd = BOOT_CMD_ENTER_FLASHING;
     BOOT_HANDSHAKE->param0 = subFunctionByte;
     BOOT_HANDSHAKE->param1 = 0U;
+
+    OLED_Clear();
+
     Mcu_PerformReset();
 }
 

@@ -200,12 +200,6 @@ Tool requirements (as validated on the reference setup):
 | Adapter | PEAK PCAN-USB (USB VID 0x0C72 PID 0x000C; PEAN-compatible clones work with the matching driver) |
 | Bus | CAN0, 500 kbit/s classic, physical 0x7E0 / 0x7E8 |
 
-The driver setup installs both halves of the API (kernel + DLL) as a matched pair - do not
-mix a `PCANBasic.dll` from a different API generation with an older kernel driver, they fail
-to enumerate (`PCANBasic.dll` 4.7 vs kernel 3.4 was exactly this trap). If the DLL is ever
-missing from System32, a copy may be dropped at `tools/PCAN/PCANBasic.dll` as a fallback;
-the script prefers the system copy whenever it exists.
-
 Behavior beyond sending the frames:
 
 - rebuilds the full 442368-byte App span from the patched `S32K144_QSAR.hex` (gaps filled 0xFF,
