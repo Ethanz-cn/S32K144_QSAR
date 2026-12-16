@@ -5,11 +5,16 @@
  * FileName: Fl.h
  * Description: Flash-download state machine for the downloadable RAM
  *              flash driver (Common/FlashDriverInfo.h) and the App image
- *              on S32K144: erase ledger with erase-before-program
+ *              into one of the two A/B slots (Common/AppSlots.h) on
+ *              S32K144: erase ledger with erase-before-program
  *              enforcement, 34/36/37 transfer bookkeeping (flash driver
- *              downloads land in RAM), chunked CRC verification and the
- *              whole-image dependency check. The session starts unbound -
- *              all flash work goes through the flash API table
+ *              downloads land in RAM), chunked CRC verification, the
+ *              whole-image dependency check (0xFF01) that COMMITs the
+ *              activation by appending a journal record to the status
+ *              sector, the A/B slot status report (0xFF03) and the
+ *              anti-brick guard that refuses to erase the only
+ *              metadata-valid slot. The session starts unbound - all
+ *              flash work goes through the flash API table
  *              (Common/FlsDrv_Api.h) that only the started driver binds
  *              (0xFF02); the module itself is hardware-free and
  *              host-testable with a stub table (see tests/test_fl.c).
@@ -38,6 +43,17 @@ typedef enum
 #define FL_RESULT_PASS   (0x00U)
 #define FL_RESULT_FAIL   (0x01U)
 
+/*31 01 FF 03 readSlotStatus positive response: "71 01 FF 03" + 11-byte
+status record (see Boot/src/Fl.c Fl_ReadSlotStatus for the layout).*/
+#define FL_SLOT_STATUS_RSP_SIZE (15U)
+#define FL_SLOT_STATUS_REC_SIZE (11U)
+
+/*Suggested download target slot (31 FF03 byte [10], also the host-test
+entry point for the target rule): a metadata-invalid slot wins; with both
+slots valid the journal-non-active one is targeted (rollback copy stays);
+without a journal the OLDER build is targeted (tie -> slot A).*/
+uint8 Fl_TargetSlot(void);
+
 /*Bind the flash API table used for all erase/write jobs of the session.
 The firmware enters flash mode UNBOUND (NULL): the tester downloads the
 RAM flash driver, validates and starts it (0xFF02 -> Fl_StartDriver), and
@@ -53,9 +69,11 @@ callback with Uds. Called once by the Boot at flash-mode entry, after
 Fl_BindDriver(NULL).*/
 void Fl_InitSession(void);
 
-/*0x31 0xFF00 eraseMemory: [addr, addr+len) must be sector-aligned inside the
-App region. Starts the erase job; the segment becomes the only valid
-erase-ledger entry (re-erasing invalidates previously erased segments).*/
+/*0x31 0xFF00 eraseMemory: [addr, addr+len) must be sector-aligned inside
+ONE A/B slot (Common/AppSlots.h) and must NOT cover the only
+metadata-valid slot (anti-brick, NRC 0x22). Starts the erase job; the
+segment becomes the only valid erase-ledger entry (re-erasing invalidates
+previously erased segments).*/
 Fl_CallResultType Fl_EraseRoutine(uintptr_t addr, uint32 len, uint8* nrc);
 
 /*0x34 RequestDownload: the range must match an erased ledger entry exactly
@@ -76,8 +94,12 @@ checksum-valid on match, invalid on mismatch.*/
 Fl_CallResultType Fl_CheckMemory(uintptr_t addr, uint32 len, uint32 crc, uint8* nrc);
 
 /*0x31 0xFF01 checkProgrammingDependencies: the segment erased, programmed
-and checksum-valid plus App-image metadata (magic + whole-image CRC at
-APP_IMAGE_INFO_ADDR). Chunked job over the memory-mapped flash.*/
+and checksum-valid plus the download slot's App-image metadata (magic +
+whole-image CRC over [slotBase, slotInfoAddr), Common/AppSlots.h). On a
+match the activation is COMMITTED (journal record appended to the status
+sector through the driver, 0x78 pending until it lands) and the response
+answers PASS afterwards; a journal write failure answers FAIL. Chunked job
+over the memory-mapped flash.*/
 Fl_CallResultType Fl_DependencyRoutine(uint8* nrc);
 
 /*Main-loop pump: drives erase/write jobs and the chunked CRC

@@ -19,6 +19,6 @@ if not defined PYEXE (
 )
 echo using: %PYEXE%
 
-%PYEXE% tools\flash_app.py --mode auto --app cmake\build\S32K144_QSAR.hex --driver cmake\build\S32K144_FlashDriver.bin %*
+%PYEXE% tools\flash_app.py --mode auto --app-a cmake\build\S32K144_QSAR_A.hex --app-b cmake\build\S32K144_QSAR_B.hex --driver cmake\build\S32K144_FlashDriver.bin %*
 echo.
 pause

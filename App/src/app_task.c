@@ -17,6 +17,7 @@
 #include "ext_flash.h"
 #include "uds_did.h"
 #include "uds_sec.h"
+#include "image_info.h"    /*g_appRunningSlot: the A/B runtime line*/
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -227,15 +228,25 @@ void RTOS_CyclicTask_10ms(void *argument)
 
 void RTOS_OLEDTask_50ms(void *argument)
 {
+    /*runtime line shows the A/B slot this image runs from: the Boot wrote
+    the activated slot into the SRAM handshake before the jump, main()
+    consumed it into g_appRunningSlot before the RTOS started
+    (App/src/image_info.c, Common/AppSlots.h)*/
+    char runLine[6] = "RUN:?";
+
+    if(g_appRunningSlot <= 1U)
+    {
+        runLine[4] = (char)('A' + g_appRunningSlot);
+    }
     osDelay(50);
     oled_init();
     osDelay(50);
     oled_show_string(0,0,(uint8_t*)"S32K144_QSAR",16,0);
-    oled_show_string(0,3,(uint8_t*)"Communicating...",16,0);
-    if (W25QXX_ReadID() == W25Q64)
-    {
-      oled_show_string(0,6,(uint8_t*)"W25Q64 used",16,0);
-    }
+    oled_show_string(0,3,(uint8_t*)runLine,16,0);
+    // if (W25QXX_ReadID() == W25Q64)
+    // {
+    //   oled_show_string(0,6,(uint8_t*)"W25Q64 used",16,0);
+    // }
 
     for(;;)
     {

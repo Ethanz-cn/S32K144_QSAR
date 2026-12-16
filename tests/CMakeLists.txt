@@ -27,6 +27,7 @@ add_executable(host_tests
     ${ROOT_DIR}/Boot/src/Fl.c
     ${ROOT_DIR}/Middleware/Cal/src/Manual_CanIf.c
     ${ROOT_DIR}/Common/Crc32.c
+    ${ROOT_DIR}/Common/AppSlots.c
     # stub boundary (Can.h / Mcu.h / CanIf_*.h / oled.h) + test backing store
     stubs/Can_stub.c
     stubs/Mcu_stub.c
@@ -36,6 +37,7 @@ add_executable(host_tests
     test_uds.c
     test_cantp.c
     test_fl.c
+    test_slots.c
     test_main.c
 )
 

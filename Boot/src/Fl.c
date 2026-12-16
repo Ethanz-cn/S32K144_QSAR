@@ -6,19 +6,28 @@
  * Author: Ethan_z
  * CreateDate: 2026-12-07
  * Description: Flash-download state machine for the downloadable RAM flash
- *              driver (Common/FlashDriverInfo.h) and the App image:
- *              erase ledger with erase-before-program enforcement,
- *              34/36/37 bookkeeping, chunked CRC verification (0x0202)
- *              and the whole-image dependency check (0xFF01). The session
- *              starts UNBOUND: the tester first downloads the driver image
- *              to FLASH_DRIVER_BASE through 34/36/37 (RAM path, plain
- *              memcpy, no flash backend involved), validates it (0x0202)
- *              and starts it (0xFF02) - only then is the flash API table
- *              bound (Fl_BindDriver via Fl_StartDriver) and are erase/
- *              write/read available. Host tests bind a stub table the same
- *              way. CRC verification reads the addressed memory directly
- *              (flash or RAM - no flash job is running while a CRC job is
- *              active).
+ *              driver (Common/FlashDriverInfo.h) and the App image into
+ *              ONE of the two A/B slots (Common/AppSlots.h): erase ledger
+ *              with erase-before-program enforcement, 34/36/37
+ *              bookkeeping, chunked CRC verification (0x0202) and the
+ *              whole-image dependency check (0xFF01) that commits the
+ *              activation by appending a journal record to the status
+ *              sector (Common/AppSlots.h) - the Boot's reset path stays
+ *              read-only. The session starts UNBOUND: the tester first
+ *              downloads the driver image to FLASH_DRIVER_BASE through
+ *              34/36/37 (RAM path, plain memcpy, no flash backend
+ *              involved), validates it (0x0202) and starts it (0xFF02) -
+ *              only then is the flash API table bound (Fl_BindDriver via
+ *              Fl_StartDriver) and are erase/write/read available. Host
+ *              tests bind a stub table the same way. CRC verification
+ *              reads the addressed memory directly (flash or RAM - no
+ *              flash job is running while a CRC job is active).
+ *
+ *              31 FF03 readSlotStatus reports both slots' metadata
+ *              validity + buildTime and the suggested download target
+ *              (Fl_TargetSlot). Anti-brick: an erase request covering the
+ *              ONLY metadata-valid slot is refused (NRC 0x22) so the
+ *              board always keeps a bootable fallback.
  *
  *              0x36 payloads for flash targets are 8-byte-phrase aligned
  *              through a carry buffer: only complete 8-byte multiples are
@@ -33,6 +42,7 @@
 #include "Fl.h"
 #include "Crc32.h"
 #include "AppImageInfo.h"
+#include "AppSlots.h"
 #include "FlashDriverInfo.h"
 #include "FlsDrv_Api.h"
 
@@ -73,7 +83,10 @@ typedef enum
     FL_STATE_WRITE_PENDING,  /*driver write job running (0x36 or flush)*/
     FL_STATE_EXIT,           /*0x37 done, waiting for checkMemory*/
     FL_STATE_CRC_PENDING,    /*0x0202 CRC job running*/
-    FL_STATE_DEP_PENDING     /*0xFF01 whole-image job running*/
+    FL_STATE_DEP_PENDING,    /*0xFF01 whole-image job running*/
+    FL_STATE_STATUS_ERASE_PENDING, /*status sector full: erase before the
+                                    activation record lands (0xFF01 commit)*/
+    FL_STATE_STATUS_WRITE_PENDING  /*activation journal record write running*/
 } Fl_StateType;
 
 static Fl_StateType gState;
@@ -91,6 +104,9 @@ static uint32 gJobCrcExpected;
 static uintptr_t gJobCrcAddr;     /*next address to hash (full width, same
                                   reason as startAddr)*/
 static uint32 gJobCrcRemaining;
+static uint8 gDepSlot;            /*slot the 0xFF01 dependency check (and the
+                                  activation record) is about*/
+static uint16 gStatusAppendIdx;   /*journal record slot being written*/
 
 static void Fl_ResetSession(void);
 static void Fl_ResetDownload(void);
@@ -103,6 +119,10 @@ static void Fl_CrcPump(void);
 static void Fl_DepPump(void);
 static void Fl_SendRoutineResponse(uint16 routineId, uint8 resultByte);
 static uint32 Fl_GetU32Be(const uint8* data);
+static void Fl_PutU32Be(uint8* data, uint32 value);
+static void Fl_ReadSlotStatus(uint8* out);
+static void Fl_JournalStart(void);
+static void Fl_JournalWriteStart(void);
 
 void Fl_BindDriver(const FlsDrv_ApiType* api)
 {
@@ -121,6 +141,44 @@ void Fl_InitSession(void)
     gDriverArmed = (boolean)((gDrvApi != NULL) && (gDrvApi->init() == E_OK));
 }
 
+/*Download target rule (31 FF03, spec'd in Fl.h): a metadata-invalid slot is
+always the target (factory and recovery cases land there); with both slots
+valid the NON-ACTIVE one is targeted so the journal-activated image stays
+as the rollback copy. Without a journal (lost status sector) the target is
+the OLDER build so the newest image keeps guarding the rollback; equal
+buildTimes fall back to slot A (the same build flashed to both slots must
+still alternate deterministically).*/
+uint8 Fl_TargetSlot(void)
+{
+    boolean validA = AppSlots_MetaValid(APP_SLOT_A);
+    boolean validB = AppSlots_MetaValid(APP_SLOT_B);
+    AppSlots_JournalType journal;
+
+    if(validA != validB)
+    {
+        /*exactly one slot invalid: that one gets the download*/
+        return ((validA == TRUE) ? APP_SLOT_B : APP_SLOT_A);
+    }
+    if(validA == FALSE)
+    {
+        /*factory start: both slots blank, A is the first target*/
+        return APP_SLOT_A;
+    }
+
+    AppSlots_JournalRead(&journal);
+    if(journal.hasActive == TRUE)
+    {
+        return (uint8)(journal.active ^ 1U);
+    }
+
+    {
+        uint32 timeA = AppSlots_Meta(APP_SLOT_A)->buildTime;
+        uint32 timeB = AppSlots_Meta(APP_SLOT_B)->buildTime;
+
+        return ((timeA <= timeB) ? APP_SLOT_A : APP_SLOT_B);
+    }
+}
+
 static void Fl_ResetSession(void)
 {
     gState = FL_STATE_IDLE;
@@ -131,6 +189,8 @@ static void Fl_ResetSession(void)
     gPendWritable = 0U;
     gPendCarryLen = 0U;
     gJobCrcRemaining = 0U;
+    gDepSlot = APP_SLOT_NONE;
+    gStatusAppendIdx = 0U;
     gSeg[0U].startAddr = 0U;
     gSeg[0U].length = 0U;
     gSeg[0U].received = 0U;
@@ -199,6 +259,10 @@ static void Fl_SendRoutineResponse(uint16 routineId, uint8 resultByte)
 
 Fl_CallResultType Fl_EraseRoutine(uintptr_t addr, uint32 len, uint8* nrc)
 {
+    boolean validA;
+    boolean validB;
+    uint8 slot;
+
     *nrc = UDS_NEG_RESPONSE_GENERAL_PROGRAMMING_FAILURE;
 
     if(gDriverArmed == FALSE)
@@ -213,14 +277,29 @@ Fl_CallResultType Fl_EraseRoutine(uintptr_t addr, uint32 len, uint8* nrc)
         *nrc = UDS_NEG_RESPONSE_REQUEST_SEQUENCE_ERROR;
         return FL_REJECTED;
     }
-    /*App region only, sector aligned*/
+    /*one A/B slot only (Common/AppSlots.h), sector aligned: a range spanning
+    both slots (or touching the Fls test area / status sector) is refused -
+    the tester erases and downloads slot-wise, 31 FF03 names the target*/
+    slot = AppSlots_OfAddr((uint32)addr);
     if((len == 0U) || ((len % FL_APP_SECTOR) != 0U) ||
        ((addr % FL_APP_SECTOR) != 0U) ||
-       (addr < APP_IMAGE_BASE) ||
-       (len > (APP_IMAGE_END - APP_IMAGE_BASE)) ||
-       ((addr + len) > APP_IMAGE_END))
+       (slot == APP_SLOT_NONE) ||
+       (len > (gAppSlots[slot].end - gAppSlots[slot].base)) ||
+       ((addr + len) > gAppSlots[slot].end))
     {
         *nrc = UDS_NEG_RESPONSE_REQUEST_OUT_OF_RANGE;
+        return FL_REJECTED;
+    }
+    /*anti-brick: the only metadata-valid slot must stay - erasing it would
+    leave the board without any bootable image and without a rollback copy.
+    All-blank (factory) or both-valid boards erase freely; the tester gets
+    the slot states from 31 FF03 first.*/
+    validA = AppSlots_MetaValid(APP_SLOT_A);
+    validB = AppSlots_MetaValid(APP_SLOT_B);
+    if(((validA == TRUE) && (validB == FALSE) && (slot == APP_SLOT_A)) ||
+       ((validB == TRUE) && (validA == FALSE) && (slot == APP_SLOT_B)))
+    {
+        *nrc = UDS_NEG_RESPONSE_CONDITIONS_NOT_CORRECT;
         return FL_REJECTED;
     }
     if((gDrvApi->erase == NULL_PTR) ||
@@ -514,9 +593,18 @@ Fl_CallResultType Fl_DependencyRoutine(uint8* nrc)
         return FL_ACCEPTED;
     }
 
+    /*the check (and, on pass, the activation record) targets the slot that
+    carries the closed download segment*/
+    gDepSlot = AppSlots_OfAddr((uint32)gSeg[0U].startAddr);
+    if(gDepSlot == APP_SLOT_NONE)
+    {
+        Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_FAIL);
+        return FL_ACCEPTED;
+    }
+
     Crc32_Init(&gJobCrcState);
-    gJobCrcAddr = APP_IMAGE_BASE;
-    gJobCrcRemaining = (APP_IMAGE_INFO_ADDR_PHYS - APP_IMAGE_BASE);
+    gJobCrcAddr = gAppSlots[gDepSlot].base;
+    gJobCrcRemaining = (AppSlots_MetaPhys(gDepSlot) - gAppSlots[gDepSlot].base);
     gState = FL_STATE_DEP_PENDING;
     return FL_JOB_STARTED;
 }
@@ -698,6 +786,49 @@ void Fl_MainFunction(void)
     {
         Fl_DepPump();
     }
+    else if(gState == FL_STATE_STATUS_ERASE_PENDING)
+    {
+        /*status sector was full: once the erase lands, the record goes to
+        slot 0 (Fl_JournalStart already reset the append index). A failed
+        erase answers FF01 FAIL - the image is verified, but without the
+        record the Boot would only find it via the buildTime fallback.*/
+        gDrvApi->mainFunction();
+        result = gDrvApi->getJobResult();
+        if(result == FLSDRV_JOB_OK)
+        {
+            Fl_JournalWriteStart();
+        }
+        else if(result == FLSDRV_JOB_FAILED)
+        {
+            gState = FL_STATE_IDLE;
+            Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_FAIL);
+        }
+        else
+        {
+            /*pending*/
+        }
+    }
+    else if(gState == FL_STATE_STATUS_WRITE_PENDING)
+    {
+        /*activation record write done: NOW the download counts as
+        committed and FF01 answers PASS (71 01 FF01 00)*/
+        gDrvApi->mainFunction();
+        result = gDrvApi->getJobResult();
+        if(result == FLSDRV_JOB_OK)
+        {
+            gState = FL_STATE_IDLE;
+            Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_PASS);
+        }
+        else if(result == FLSDRV_JOB_FAILED)
+        {
+            gState = FL_STATE_IDLE;
+            Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_FAIL);
+        }
+        else
+        {
+            /*pending*/
+        }
+    }
     else
     {
         /*idle - nothing to pump*/
@@ -752,27 +883,35 @@ static void Fl_DepPump(void)
     if(gJobCrcRemaining == 0U)
     {
         uint32 imageCrc = Crc32_Final(&gJobCrcState);
-        gState = FL_STATE_IDLE;
-        Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES,
-                               ((imageCrc == gJobCrcExpected) ? FL_RESULT_PASS : FL_RESULT_FAIL));
-        return;
-    }
-
-    if(gJobCrcAddr == APP_IMAGE_BASE)
-    {
-        /*first pass: validate the metadata block, it carries the expected
-        CRC for the whole image*/
-        const AppImageInfoType* meta = (const AppImageInfoType*)APP_IMAGE_INFO_ADDR;
-
-        if((meta->magic != APP_IMAGE_MAGIC) ||
-           (meta->version != APP_IMAGE_VERSION) ||
-           (meta->imageEnd != APP_IMAGE_INFO_ADDR_PHYS))
+        if(imageCrc != gJobCrcExpected)
         {
             gState = FL_STATE_IDLE;
             Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_FAIL);
             return;
         }
-        gJobCrcExpected = meta->crc32;
+        /*whole-image CRC matches: COMMIT the activation - append the journal
+        record (active = the slot just verified) through the driver, then the
+        FF01 PASS goes out when the write job is done (the reset path only
+        ever reads the status sector, this write here is the single writer).
+        A journal write failure answers FAIL: the image is fine, but the
+        Boot would fall back to the buildTime heuristic instead of a record.*/
+        Fl_JournalStart();
+        return;
+    }
+
+    if(gJobCrcAddr == gAppSlots[gDepSlot].base)
+    {
+        /*first pass: full metadata validity - exactly what the Boot's reset
+        path will demand (magic/version/imageEnd + metaCrc over the block).
+        The CRC range stops at the info block; metaCrc protects the block
+        itself, crc32 below carries the expected whole-image value*/
+        if(AppSlots_MetaValid(gDepSlot) == FALSE)
+        {
+            gState = FL_STATE_IDLE;
+            Fl_SendRoutineResponse(UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES, FL_RESULT_FAIL);
+            return;
+        }
+        gJobCrcExpected = AppSlots_Meta(gDepSlot)->crc32;
     }
 
     /*hash through the bound read (see Fl_CrcPump)*/
@@ -789,10 +928,52 @@ static void Fl_DepPump(void)
     gJobCrcRemaining -= chunk;
 }
 
+/*0xFF01 commit step 1: find the journal append position in the status
+sector (direct memory reads, no flash job running at this point) and start
+either the record write or - when the sector is full - the whole-sector
+erase first ("write-full then erase": a power cut in between just loses the
+not-yet-committed record, the Boot falls back to the buildTime heuristic).*/
+static void Fl_JournalStart(void)
+{
+    AppSlots_JournalType journal;
+
+    AppSlots_JournalRead(&journal);
+    if(journal.appendIndex >= APP_STATUS_REC_COUNT)
+    {
+        gStatusAppendIdx = 0U;
+        (void)gDrvApi->erase(APP_STATUS_SECTOR_ADDR, APP_STATUS_SECTOR_SIZE);
+        gState = FL_STATE_STATUS_ERASE_PENDING;
+        return;
+    }
+    gStatusAppendIdx = journal.appendIndex;
+    Fl_JournalWriteStart();
+}
+
+/*0xFF01 commit step 2: stage the 16-byte record (magic + active slot +
+record CRC, Common/AppSlots.h) and start the driver write job - 16 bytes at
+a 16-byte boundary are two clean 8-byte phrases, so a power cut mid-write
+can only tear the CRC check of that one record, never an older one. The
+record stages in a uint32 array: AppSlots_RecordBuild writes the fields in
+place, so the buffer must carry uint32 alignment (gStageBuf is a byte
+array and guarantees none).*/
+static void Fl_JournalWriteStart(void)
+{
+    static uint32 journalRec[APP_STATUS_REC_SIZE / 4U];   /*uint32-aligned*/
+    AppStatusRecordType* rec = (AppStatusRecordType*)journalRec;
+
+    AppSlots_RecordBuild(rec, gDepSlot);
+    (void)gDrvApi->write(APP_STATUS_SECTOR_ADDR +
+                            ((uint32)gStatusAppendIdx * APP_STATUS_REC_SIZE),
+                         (const uint8*)journalRec, APP_STATUS_REC_SIZE);
+    gState = FL_STATE_STATUS_WRITE_PENDING;
+}
+
 void Fl_CancelJob(void)
 {
     if((gState == FL_STATE_ERASE_PENDING) ||
-       (gState == FL_STATE_WRITE_PENDING))
+       (gState == FL_STATE_WRITE_PENDING) ||
+       (gState == FL_STATE_STATUS_ERASE_PENDING) ||
+       (gState == FL_STATE_STATUS_WRITE_PENDING))
     {
         if(gDriverArmed == TRUE)
         {
@@ -890,6 +1071,27 @@ void Fl_ProcessRoutineControl(const uint8* request, uint16 length)
                 return;
             }
             callResult = Fl_StartDriver(&nrc);
+            break;
+        }
+        case UDS_ROUTINE_READ_SLOT_STATUS:
+        {
+            /*31 01 FF 03, no options - pure flash metadata reads, the RAM
+            flash driver is NOT needed and no job runs: the 15-byte positive
+            response (layout in Fl.h) goes out right away*/
+            uint8 response[FL_SLOT_STATUS_RSP_SIZE];
+
+            if(length != 4U)
+            {
+                Uds_SendNegative(request[0U], UDS_NEG_RESPONSE_INCORRECT_MESSAGE_LENGTH);
+                return;
+            }
+            Fl_ReadSlotStatus(&response[4U]);   /*"71 01 FF 03" + 11-byte record*/
+            response[0U] = UDS_SERVICE_ROUTINE_CONTROL + 0x40U;
+            response[1U] = UDS_ROUTINE_SUB_FUNCTION_START;
+            response[2U] = (uint8)(UDS_ROUTINE_READ_SLOT_STATUS >> 8U);
+            response[3U] = (uint8)(UDS_ROUTINE_READ_SLOT_STATUS & 0xFFU);
+            Fl_SendJobPositive(response, FL_SLOT_STATUS_RSP_SIZE);
+            callResult = FL_ACCEPTED;
             break;
         }
         default:
@@ -1019,4 +1221,33 @@ static uint32 Fl_GetU32Be(const uint8* data)
 {
     return ((uint32)data[0U] << 24U) | ((uint32)data[1U] << 16U) |
            ((uint32)data[2U] << 8U) | (uint32)data[3U];
+}
+
+static void Fl_PutU32Be(uint8* data, uint32 value)
+{
+    data[0U] = (uint8)(value >> 24U);
+    data[1U] = (uint8)(value >> 16U);
+    data[2U] = (uint8)(value >> 8U);
+    data[3U] = (uint8)value;
+}
+
+/*31 FF03 response record (after "71 01 FF 03", 11 bytes):
+  [0] slot A metadata valid (0/1)
+  [1] slot B metadata valid (0/1)
+  [2..5] slot A buildTime, big-endian (0xFFFFFFFF when invalid/untrusted)
+  [6..9] slot B buildTime, big-endian (0xFFFFFFFF when invalid/untrusted)
+  [10] suggested download target slot (0 = A, 1 = B; Fl_TargetSlot rule)
+Metadata reads are plain memory reads - no driver, no job, synchronous.*/
+static void Fl_ReadSlotStatus(uint8* out)
+{
+    boolean validA = AppSlots_MetaValid(APP_SLOT_A);
+    boolean validB = AppSlots_MetaValid(APP_SLOT_B);
+
+    out[0U] = ((validA == TRUE) ? 1U : 0U);
+    out[1U] = ((validB == TRUE) ? 1U : 0U);
+    Fl_PutU32Be(&out[2U], ((validA == TRUE) ?
+                           AppSlots_Meta(APP_SLOT_A)->buildTime : 0xFFFFFFFFUL));
+    Fl_PutU32Be(&out[6U], ((validB == TRUE) ?
+                           AppSlots_Meta(APP_SLOT_B)->buildTime : 0xFFFFFFFFUL));
+    out[10U] = Fl_TargetSlot();
 }

@@ -33,9 +33,13 @@ add_definitions(
 # startup file, global path of link scripts
 set(asm_startup_file "${ROOT_DIR}/Platform/Startup_Code/Startup_S32K144.S")
 SET_SOURCE_FILES_PROPERTIES(${asm_startup_file} PROPERTIES LANGUAGE ASM)
-# memory map (Documents/Memory_Map.md): boot 0x0-0xFFFF / app 0x10000-0x7BFFF / fls test 0x7C000-0x7FFFF
-# the three images are built in one pass; each target picks its own linker script
-set(app_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_app_flash.ld")
+# memory map (Documents/Memory_Map.md): boot 0x0-0xFFFF / slot A 0x10000-0x45FFF /
+# slot B 0x46000-0x7BFFF / fls test 0x7C000-0x7EFFF / status sector 0x7F000-0x7FFFF
+# the images are built in one pass; the App compiles ONCE and links twice
+# (thin per-slot shells that INCLUDE the shared app_sections.ld)
+set(app_link_script_dir "${ROOT_DIR}/Platform/Linker_Files")
+set(app_link_script_A "${app_link_script_dir}/S32K1xx_app_flash_A.ld")
+set(app_link_script_B "${app_link_script_dir}/S32K1xx_app_flash_B.ld")
 set(boot_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_boot_flash.ld")
 set(flash_driver_link_script "${ROOT_DIR}/Platform/Linker_Files/S32K1xx_flash_driver.ld")
 
@@ -105,49 +109,55 @@ set(all_module_libs
 
     Platform_lib
 )
-# =====================  generate the final elf target =====================
-set(EXECUTABLE ${target_name}.elf)
-add_executable(${EXECUTABLE} ${asm_startup_file})
-# link script configuration
-target_link_options(${EXECUTABLE} PRIVATE -T ${app_link_script})
-# force image_info.o: the metadata block is never referenced by code, a
-# plain archive scan would drop it and the CRC field would never reach the
-# image (same pattern as the Boot's -u Fls_Flash_AccessCode)
-target_link_options(${EXECUTABLE} PRIVATE -Wl,-u,gAppImageInfo)
-# link all the static libraries of the sub-modules
-target_link_libraries(${EXECUTABLE} ${all_module_libs})
+# =====================  generate the A/B slot elf targets =====================
+# App compiled once (App_lib and all shared module libs), linked twice: the
+# only difference between the two images is the linker script (MEMORY +
+# APP_IMAGE_INFO_ADDR of the slot, Common/AppSlots.h). image_info.o carries
+# sentinel metadata (Common/AppImageInfo.h); patch_crc.py --slot a|b rewrites
+# imageEnd/crc32/buildTime/metaCrc per slot after the link. One POST_BUILD
+# per target, patching .s19 and .hex so the Boot reads consistent values no
+# matter which artifact the tester downloads.
+foreach(app_slot A B)
+    string(TOLOWER ${app_slot} app_slot_lc)
+    set(EXECUTABLE ${target_name}_${app_slot}.elf)
+    add_executable(${EXECUTABLE} ${asm_startup_file})
+    # own map file: the toolchain LD_OPTIONS hardcodes -Map S32K144_QSAR.map
+    target_link_options(${EXECUTABLE} PRIVATE
+        -T ${app_link_script_${app_slot}}
+        -L ${app_link_script_dir}
+        -Wl,-Map,${target_name}_${app_slot}.map)
+    # force image_info.o: the metadata block is never referenced by code, a
+    # plain archive scan would drop it and the patched fields would never
+    # reach the image (same pattern as the Boot's -u Fls_Flash_AccessCode)
+    target_link_options(${EXECUTABLE} PRIVATE -Wl,-u,gAppImageInfo)
+    # link all the static libraries of the sub-modules
+    target_link_libraries(${EXECUTABLE} ${all_module_libs})
 
-# ===================== get lib files =====================
-if (lib_folder)
-  message("\n#### Extern Lib Files ####")
-  foreach(lib_dir ${lib_folder})
-    link_directories(${lib_dir})
-    file(GLOB lib_a_files "${lib_dir}/*.a")
-    file(GLOB lib_o_files "${lib_dir}/*.o")
-    file(GLOB lib_obj_files "${lib_dir}/*.obj")
-    file(GLOB lib_so_files "${lib_dir}/*.so")
-    file(GLOB lib_lib_files "${lib_dir}/*.lib")
-    list(APPEND lib_files ${lib_a_files} ${lib_obj_files} ${lib_o_files} ${lib_so_files} ${lib_lib_files})
-  endforeach()
-  list(LENGTH lib_files lib_files_no)
-  message(STATUS "lib files no. = ${lib_files_no}")
-  target_link_libraries(${EXECUTABLE} ${lib_files})
-endif()
+    # ===================== get lib files =====================
+    if (lib_folder)
+      foreach(lib_dir ${lib_folder})
+        link_directories(${lib_dir})
+        file(GLOB lib_a_files "${lib_dir}/*.a")
+        file(GLOB lib_o_files "${lib_dir}/*.o")
+        file(GLOB lib_obj_files "${lib_dir}/*.obj")
+        file(GLOB lib_so_files "${lib_dir}/*.so")
+        file(GLOB lib_lib_files "${lib_dir}/*.lib")
+        list(APPEND lib_files ${lib_a_files} ${lib_obj_files} ${lib_o_files} ${lib_so_files} ${lib_lib_files})
+      endforeach()
+      target_link_libraries(${EXECUTABLE} ${lib_files})
+    endif()
 
-# ===================== post build =====================
-add_custom_command(TARGET ${EXECUTABLE}
-        POST_BUILD
-        COMMAND ${CMAKE_GSIZE_TOOL} ${EXECUTABLE}
-        COMMAND echo [Work done! Generated ${target_name}.elf])
-
-add_custom_command(TARGET ${EXECUTABLE}
-        POST_BUILD
-        COMMAND ${CMAKE_GSREC_TOOL} -O srec ${EXECUTABLE} ${target_name}.s19
-        COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${EXECUTABLE} ${target_name}.hex
-        # whole-image CRC into the metadata block at 0x7BFE0 (AppImageInfo)
-        COMMAND ${Python3_EXECUTABLE} ${ROOT_DIR}/cmake/scripts/patch_crc.py app
-                ${CMAKE_BINARY_DIR}/${target_name}.s19 ${CMAKE_BINARY_DIR}/${target_name}.hex
-        COMMAND echo [Work done! Generated ${target_name}.hex ${target_name}.s19])
+    add_custom_command(TARGET ${EXECUTABLE}
+            POST_BUILD
+            COMMAND ${CMAKE_GSIZE_TOOL} ${EXECUTABLE}
+            COMMAND ${CMAKE_GSREC_TOOL} -O srec ${EXECUTABLE} ${target_name}_${app_slot}.s19
+            COMMAND ${CMAKE_GSREC_TOOL} -O ihex ${EXECUTABLE} ${target_name}_${app_slot}.hex
+            # slot metadata (imageEnd + whole-slot-image CRC + buildTime +
+            # metaCrc) into the .s19/.hex (Common/AppImageInfo.h v2)
+            COMMAND ${Python3_EXECUTABLE} ${ROOT_DIR}/cmake/scripts/patch_crc.py app --slot ${app_slot_lc}
+                    ${CMAKE_BINARY_DIR}/${target_name}_${app_slot}.s19 ${CMAKE_BINARY_DIR}/${target_name}_${app_slot}.hex
+            COMMAND echo [Work done! Generated ${target_name}_${app_slot}.hex ${target_name}_${app_slot}.s19])
+endforeach()
 # =====================  generate the boot elf target =====================
 # bare-metal image: no Rtos, no App. Boot owns its MCAL slice (Boot/src/
 # boot_mcal.c) so the shared Hal objects never enter this link. The Can

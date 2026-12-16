@@ -35,3 +35,6 @@ jobs:
 
       - name: Run module tests
         run: ./tests/build/host_tests
+
+      - name: patch_crc selftest (slot constants + CRC/metaCrc/buildTime patching)
+        run: python3 cmake/scripts/patch_crc.py selftest

@@ -5,9 +5,14 @@
  * FileName: boot.c
  * Author: Ethan_z
  * CreateDate: 2026-12-03
- * Description: Boot entry: validate the application image and jump.
- *              Runs bare-metal on the reset-default clock; the App
- *              re-initializes clocks/peripherals itself.
+ * Description: Boot entry: pick one of the two A/B App slots (journal
+ *              record first, buildTime fallback, whole-image CRC gate,
+ *              one switch-slot retry), write the activation slot into the
+ *              SRAM handshake and jump. The whole reset path is READ-ONLY:
+ *              the only status-sector writer is the flashing session
+ *              (Fl.c, 0xFF01 commit), so a reset can never damage the
+ *              activation state. Runs bare-metal on the reset-default
+ *              clock; the App re-initializes clocks/peripherals itself.
  *-----------------------------------------------------------------------------
  */
 
@@ -16,16 +21,14 @@
 #include "boot_mcal.h"
 #include "boot_security.h"
 #include "Fl.h"
-#include "Crc32.h"
 #include "AppImageInfo.h"
+#include "AppSlots.h"
+#include "Crc32.h"
 #include "Dio.h"
 #include "oled.h"
 #include "S32K144.h"
 
-/*App image base, see Documents/Memory_Map.md: vector table at 0x10000,
-valid code range ends at 0x80000 (Fls test area excluded from code)*/
-#define BOOT_APP_BASE        (0x00010000UL)
-#define BOOT_APP_END         (0x00080000UL)
+/*SRAM sanity window for the App stack pointer (whole SRAM, both banks)*/
 #define BOOT_SRAM_BASE       (0x1FFF8000UL)
 #define BOOT_SRAM_END        (0x20007000UL)
 
@@ -43,47 +46,119 @@ static inline void Boot_SetMSP(uint32_t topOfStack)
     __asm volatile ("msr msp, %0" :: "r" (topOfStack) : "memory");
 }
 
-/*App image validity (Common/AppImageInfo.h): metadata magic/version and
-the whole-image CRC the build patched into the info block. The SP/PC sanity
-checks in Boot_JumpToApp remain the final gate at the jump itself. A whole
-432KB CRC over the table-driven Crc32 costs well under 100ms - cheap enough
-to run on every reset, which also self-heals a stale "valid" flag (there is
-no persistent flag at all: metadata or nothing).*/
-boolean Boot_IsAppValid(void)
+/*Whole-image CRC of one slot: [slotBase, slotInfoAddr) against the crc32
+the build patched into the info block. A whole 216KB CRC over the
+table-driven Crc32 costs well under 100ms - cheap enough to run on every
+reset for up to two slots, which also self-heals any stale state (there is
+no persistent valid flag: metadata + CRC or nothing).*/
+boolean Boot_IsAppValid(uint8 slot)
 {
-    const AppImageInfoType* meta = (const AppImageInfoType*)APP_IMAGE_INFO_ADDR;
+    const AppImageInfoType* meta = AppSlots_Meta(slot);
     uint32 state;
     uint32 imageCrc;
 
-    if((meta->magic != APP_IMAGE_MAGIC) ||
-       (meta->version != APP_IMAGE_VERSION) ||
-       (meta->imageEnd != APP_IMAGE_INFO_ADDR))
+    if((slot >= APP_SLOT_COUNT) || (AppSlots_MetaValid(slot) == FALSE))
     {
         return FALSE;
     }
 
     Crc32_Init(&state);
-    Crc32_Update(&state, (const uint8*)APP_IMAGE_BASE,
-                 (APP_IMAGE_INFO_ADDR - APP_IMAGE_BASE));
+    Crc32_Update(&state, (const uint8*)gAppSlots[slot].base,
+                 (AppSlots_MetaPhys(slot) - gAppSlots[slot].base));
     imageCrc = Crc32_Final(&state);
     return (boolean)((imageCrc == meta->crc32) ? TRUE : FALSE);
 }
 
-/*Jump to the application: SP and reset vector live at the first 8 bytes of
-the image. Refuses to jump on a blank/corrupted image so the ECU stays in
-boot instead of crashing. Before the handover everything Boot_InitMcal
-armed is quiesced (Boot_QuiesceMcal, see boot_mcal.c): the App runs cpsie i
-long before its own clock/Gpt/Can init, and a live boot interrupt landing
-in that window faults in the App's uninitialized drivers*/
-void Boot_JumpToApp(void)
+/*Slot choice when the activation journal is unusable or names a dead slot:
+the metadata-valid slot with the LARGER buildTime (patch_crc stamps the git
+HEAD epoch into every image); a tie prefers slot A so two builds of the
+same commit still start deterministically. APP_SLOT_NONE when both slots
+are blank/garbage - the board stays in the flashing session.*/
+static uint8 Boot_NewestMetaSlot(void)
 {
-    uint32_t appSp = *(volatile uint32_t*)BOOT_APP_BASE;
-    uint32_t appPc = *(volatile uint32_t*)(BOOT_APP_BASE + 4U);
+    boolean validA = AppSlots_MetaValid(APP_SLOT_A);
+    boolean validB = AppSlots_MetaValid(APP_SLOT_B);
 
-    /*SP must point into SRAM, PC must be a thumb address inside the app
-    region (bit0 set)*/
-    if((appSp < BOOT_SRAM_BASE) || (appSp >= BOOT_SRAM_END) ||
-       (appPc < BOOT_APP_BASE) || (appPc >= BOOT_APP_END) ||
+    if((validA == TRUE) && (validB == FALSE))
+    {
+        return APP_SLOT_A;
+    }
+    if((validA == FALSE) && (validB == TRUE))
+    {
+        return APP_SLOT_B;
+    }
+    if(validA == FALSE)
+    {
+        return APP_SLOT_NONE;
+    }
+    return ((AppSlots_Meta(APP_SLOT_A)->buildTime >=
+             AppSlots_Meta(APP_SLOT_B)->buildTime) ? APP_SLOT_A : APP_SLOT_B);
+}
+
+/*Reset decision (read-only, Common/AppSlots.h journal):
+  1. journal valid AND its active slot's metadata valid -> that slot
+  2. else the newest metadata-valid slot by buildTime (tie -> A)
+  3. whole-image CRC; on failure retry ONCE with the other slot (rollback
+     to the previous version), then give up into the flashing session*/
+static boolean Boot_SelectBootSlot(uint8* slotOut)
+{
+    AppSlots_JournalType journal;
+    uint8 candidate;
+    uint8 other;
+
+    AppSlots_JournalRead(&journal);
+    if((journal.hasActive == TRUE) &&
+       (AppSlots_MetaValid(journal.active) == TRUE))
+    {
+        candidate = journal.active;
+    }
+    else
+    {
+        candidate = Boot_NewestMetaSlot();
+    }
+
+    if(candidate == APP_SLOT_NONE)
+    {
+        return FALSE;
+    }
+    if(Boot_IsAppValid(candidate) == TRUE)
+    {
+        *slotOut = candidate;
+        return TRUE;
+    }
+
+    /*switch-slot retry: the journal-active (or newest) image failed its
+    CRC - the other slot is the only remaining rollback candidate*/
+    other = (uint8)(candidate ^ 1U);
+    if((AppSlots_MetaValid(other) == TRUE) && (Boot_IsAppValid(other) == TRUE))
+    {
+        *slotOut = other;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/*Jump to the application of the given slot: SP and reset vector live at the
+first 8 bytes of the slot. Refuses to jump on a blank/corrupted image so the
+ECU stays in boot instead of crashing. Before the handover everything
+Boot_InitMcal armed is quiesced (Boot_QuiesceMcal, see boot_mcal.c): the App
+runs cpsie i long before its own clock/Gpt/Can init, and a live boot
+interrupt landing in that window faults in the App's uninitialized drivers.
+The activated slot index goes into the handshake block (BOOT_CMD_JUMP_TO_APP,
+param0 = slot) right before the jump - the App consumes it for its runtime
+"RUN:A/B" display (App/src/image_info.c).*/
+void Boot_JumpToApp(uint8 slot)
+{
+    uint32_t appBase = gAppSlots[slot].base;
+    uint32_t appEnd = gAppSlots[slot].end;
+    uint32_t appSp = *(volatile uint32_t*)appBase;
+    uint32_t appPc = *(volatile uint32_t*)(appBase + 4U);
+
+    /*SP must point into SRAM, PC must be a thumb address inside THIS
+    slot's region (bit0 set)*/
+    if((slot >= APP_SLOT_COUNT) ||
+       (appSp < BOOT_SRAM_BASE) || (appSp >= BOOT_SRAM_END) ||
+       (appPc < appBase) || (appPc >= appEnd) ||
        ((appPc & 0x1UL) == 0UL))
     {
         /*No valid application: return to main, which stays in the
@@ -91,9 +166,14 @@ void Boot_JumpToApp(void)
         return;
     }
 
+    BOOT_HANDSHAKE->magic = BOOT_HANDSHAKE_MAGIC;
+    BOOT_HANDSHAKE->cmd = BOOT_CMD_JUMP_TO_APP;
+    BOOT_HANDSHAKE->param0 = (uint32_t)slot;
+    BOOT_HANDSHAKE->param1 = 0UL;
+
     Boot_QuiesceMcal();
     Boot_DisableIrq();
-    S32_SCB->VTOR = BOOT_APP_BASE;
+    S32_SCB->VTOR = appBase;
     Boot_SetMSP(appSp);
     ((Boot_AppEntryType)appPc)();
 
@@ -110,15 +190,16 @@ int main(void)
     boolean suppressResponse = FALSE;
     boolean flashingHandover = FALSE;
     boolean flashingMode = FALSE;
+    uint8 bootSlot = APP_SLOT_NONE;
 
     /*Core clock + pins + CAN0 + Gpt + I2c from the Boot-owned MCAL slice*/
     Boot_InitMcal();
 
     /*No valid flashing handover in the handshake block: normal power-on,
-    hands control to the App if a valid image is present. The App answers
-    an accepted 10 02 by writing magic+cmd and resetting (with no response
-    of its own), Boot then stays here instead of jumping. A blank/corrupted
-    App also falls through to flashing - that is how a blank ECU gets
+    pick a slot and jump if one validates. The App answers an accepted
+    10 02 by writing magic+cmd and resetting (with no response of its own),
+    Boot then stays here instead of jumping. A blank/corrupted pair of
+    slots also falls through to flashing - that is how a blank ECU gets
     programmed (default session, no unsolicited response on the bus).
     Handshake check runs BEFORE any OLED traffic: the OLED driver issues a
     separate 2-byte I2c transaction per command/data byte, so oled_init()
@@ -129,16 +210,16 @@ int main(void)
     if((BOOT_HANDSHAKE->magic != BOOT_HANDSHAKE_MAGIC) ||
        (BOOT_HANDSHAKE->cmd != BOOT_CMD_ENTER_FLASHING))
     {
-        if(Boot_IsAppValid() == TRUE)
+        if(Boot_SelectBootSlot(&bootSlot) == TRUE)
         {
             oled_init();
             oled_show_string(0, 0, (uint8_t *)"S32K144 BOOT", 16, 0);
             oled_show_string(0, 3, (uint8_t *)"Jump to App...", 16, 0);
-            Boot_JumpToApp();   /*returns only when the image fails SP/PC*/
+            Boot_JumpToApp(bootSlot);   /*returns only when SP/PC refuse*/
         }
-        /*blank or corrupted image (or a failed CRC): stay here and offer
-        the flashing session - that is how a blank ECU gets programmed and
-        how a broken download self-recovers*/
+        /*no bootable slot (blank, metadata-invalid, or both CRCs failed):
+        stay here and offer the flashing session - that is how a blank ECU
+        gets programmed and how a broken download self-recovers*/
     }
     else
     {
