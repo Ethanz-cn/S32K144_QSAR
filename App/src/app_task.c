@@ -232,7 +232,7 @@ void RTOS_OLEDTask_50ms(void *argument)
     the activated slot into the SRAM handshake before the jump, main()
     consumed it into g_appRunningSlot before the RTOS started
     (App/src/image_info.c, Common/AppSlots.h)*/
-    char runLine[6] = "RUN:?";
+    char runLine[11] = "RUN:? slot";
 
     if(g_appRunningSlot <= 1U)
     {
@@ -242,7 +242,8 @@ void RTOS_OLEDTask_50ms(void *argument)
     oled_init();
     osDelay(50);
     oled_show_string(0,0,(uint8_t*)"S32K144_QSAR",16,0);
-    oled_show_string(0,3,(uint8_t*)runLine,16,0);
+    oled_show_string(0,3,(uint8_t*)"Communicating...",16,0);
+    oled_show_string(0,6,(uint8_t*)runLine,16,0);
     // if (W25QXX_ReadID() == W25Q64)
     // {
     //   oled_show_string(0,6,(uint8_t*)"W25Q64 used",16,0);

@@ -43,8 +43,9 @@ the slot tail included. The script self-checks the patched metadata
 Boot_IsAppValid will after the reset, before touching the board.
 
 Transport: minimal tester-side ISO-TP over classic CAN (TX single/first/
-consecutive frames with flow-control handling; RX single frames - every
-response of this protocol is <= 7 bytes). Depends only on python-can:
+consecutive frames with flow-control handling; RX single frames AND
+multi-frame reassembly (the 31 FF03 slot-status record is a 15-byte
+FF+CF response). Depends only on python-can:
 
     pip install python-can
 
@@ -269,7 +270,9 @@ def build_app_span(image_path, slot):
 # --------------------------------------------------- minimal tester ISO-TP
 class IsoTp:
     """Tester-side transport. TX: SF/FF/CF with FC honoring (BS/STmin).
-    RX: single frames only (all protocol responses are <= 7 bytes)."""
+    RX: single frames AND multi-frame reassembly (FF -> FC 30 00 00 -> CFs,
+    e.g. the 15-byte 31 FF03 slot-status record - the only multi-frame
+    response of this protocol so far)."""
 
     def __init__(self, bus, req_id=REQ_ID, rsp_id=RSP_ID, min_stmin_s=0.0):
         self.bus = bus
@@ -351,10 +354,14 @@ class IsoTp:
         raise TimeoutError("no flow control frame from ECU")
 
     def recv(self, timeout):
-        """Receive one single-frame response payload, or None on timeout.
-        The full window is honored even when bus.recv returns immediately
-        (non-blocking backends): an empty read must not end the wait early."""
+        """Receive one response payload (single frame, or FF+CF reassembly),
+        or None on timeout. The full window is honored even when bus.recv
+        returns immediately (non-blocking backends): an empty read must not
+        end the wait early."""
         deadline = time.time() + timeout
+        mf_total = 0        # multi-frame state: 0 = idle (no FF seen)
+        mf_buf = None
+        mf_cf_count = 0     # consecutive frames accepted so far (SN check)
         while True:
             remaining = deadline - time.time()
             if remaining <= 0:
@@ -365,12 +372,29 @@ class IsoTp:
             if msg.arbitration_id != self.rsp_id:
                 continue
             d = list(msg.data)
-            if (d[0] >> 4) == 0x0:
+            pci = d[0] >> 4
+            if pci == 0x0:                               # single frame
                 return d[1:1 + (d[0] & 0x0F)]
-            # first/consecutive frames are not expected from this ECU;
-            # if one ever shows up, release it with a continue FC
-            if (d[0] >> 4) == 0x1:
+            if pci == 0x1:                               # first frame
+                mf_total = ((d[0] & 0x0F) << 8) | d[1]
+                mf_buf = bytearray(d[2:2 + min(6, mf_total)])
+                mf_cf_count = 0
+                # BS=0 / STmin=0: the ECU streams every CF back-to-back
                 self._send_frame([0x30, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+                continue
+            if pci == 0x2 and mf_buf is not None:        # consecutive frame
+                sn = d[0] & 0x0F
+                if sn != ((mf_cf_count + 1) & 0x0F):
+                    raise RuntimeError("wrong CF sequence number %d (want %d) "
+                                       "after %d/%d bytes"
+                                       % (sn, (mf_cf_count + 1) & 0x0F,
+                                          len(mf_buf), mf_total))
+                mf_cf_count += 1
+                mf_buf.extend(d[1:1 + min(7, mf_total - len(mf_buf))])
+                if len(mf_buf) >= mf_total:
+                    return bytes(mf_buf)
+                continue
+            # flow-control or stray frames while collecting: ignore
 
 
 # ----------------------------------------------------------------- UDS app
