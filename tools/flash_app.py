@@ -3,8 +3,9 @@
 """
 S32K144_QSAR UDS flashing tester (PC side).
 
-Flashes the App image into a board running the QSAR bootloader, following
-the exact flow the firmware implements (see Documents/Memory_Map.md):
+Flashes the App image into ONE of the two A/B slots of a board running the
+QSAR bootloader, following the exact flow the firmware implements (see
+Documents/Memory_Map.md):
 
   0. unlock both security gates       27 01/02 in the App extended session
                                       (arms the 10 02 handover, NRC 0x33
@@ -16,22 +17,35 @@ the exact flow the firmware implements (see Documents/Memory_Map.md):
   1. enter programming session        10 02 -> 50 02 (direct in Boot, or via
                                       App handover: App resets silently and
                                       Boot announces the 50 02)
-  2. download the RAM flash driver    34/36/37 to 0x1FFF8800 (no flash touched)
-  3. checksum + start the driver      31 0202 -> PASS, 31 FF02 -> PASS
-  4. erase the App region             31 FF00 (erase ledger: exact 34 range)
-  5. download the App span            34/36/37 to 0x10000, whole 432KB span
-                                      (gaps filled 0xFF, info block included)
-  6. checksum + dependency check      31 0202 -> PASS, 31 FF01 -> PASS
-  7. reset                            11 01 -> Boot CRC-validates -> jumps
+  2. ask for the download target      31 FF03 -> both slots (valid, buildTime)
+                                      + the suggested target slot; --slot
+                                      overrides, the firmware rule is default
+  3. download the RAM flash driver    34/36/37 to 0x1FFF8800 (no flash touched)
+  4. checksum + start the driver      31 0202 -> PASS, 31 FF02 -> PASS
+  5. erase the target slot            31 FF00 (erase ledger: exact 34 range;
+                                      the only valid slot is NRC-refused)
+  6. download the slot span           34/36/37 to the slot base, whole 216KB
+                                      span (gaps filled 0xFF, info block
+                                      at the slot tail included)
+  7. checksum + dependency check      31 0202 -> PASS, 31 FF01 -> PASS (the
+                                      Boot commits the activation: journal)
+  8. reset                            11 01 -> Boot CRC-validates -> jumps
 
-The App span is reconstructed from the patched S32K144_QSAR.hex (Intel HEX):
-0xFF everywhere without content, the AppImageInfo block at 0x7BFE0 included.
-The script self-checks the patched CRC against the reconstructed span before
-touching the board.
+OTA flow = one slot per run (the 31 FF03 target alternates between runs).
+Factory flow = --factory: the same session loops a second time after the
+reset, flashing BOTH slots (the fresh App re-hands over via 10 03/10 02 and
+31 FF03 then names the other slot).
+
+The slot span is reconstructed from the patched slot artifact (.hex OR .s19,
+auto-detected): 0xFF everywhere without content, the AppImageInfo block at
+the slot tail included. The script self-checks the patched metadata
+(magic/version/imageEnd/buildTime/metaCrc + whole-span CRC) exactly the way
+Boot_IsAppValid will after the reset, before touching the board.
 
 Transport: minimal tester-side ISO-TP over classic CAN (TX single/first/
-consecutive frames with flow-control handling; RX single frames - every
-response of this protocol is <= 7 bytes). Depends only on python-can:
+consecutive frames with flow-control handling; RX single frames AND
+multi-frame reassembly (the 31 FF03 slot-status record is a 15-byte
+FF+CF response). Depends only on python-can:
 
     pip install python-can
 
@@ -40,7 +54,8 @@ with PCANView first.
 
 Usage (from the repo root, build artifacts in cmake/build):
 
-    python tools/flash_app.py --app cmake/build/S32K144_QSAR.hex \
+    python tools/flash_app.py --app-a cmake/build/S32K144_QSAR_A.hex \
+                              --app-b cmake/build/S32K144_QSAR_B.hex \
                               --driver cmake/build/S32K144_FlashDriver.bin
 
 Other adapters: --interface/--channel/--bitrate are passed to python-can
@@ -78,12 +93,15 @@ def prime_pcan_library():
 REQ_ID = 0x7E0
 RSP_ID = 0x7E8
 
-APP_BASE = 0x00010000
-APP_END = 0x0007C000          # last byte of the App region is 0x7BFFF
-APP_SPAN = APP_END - APP_BASE # 0x6C000, 108 sectors of 4KB
-INFO_ADDR = 0x0007BFE0        # AppImageInfo block, last 32 bytes of the span
+# slot geometry (Common/AppSlots.h) + AppImageInfo v2 (Common/AppImageInfo.h)
+SLOTS = {
+    "a": {"base": 0x00010000, "end": 0x00046000, "info": 0x00045FE0},
+    "b": {"base": 0x00046000, "end": 0x0007C000, "info": 0x0007BFE0},
+}
 APP_MAGIC = 0x4D495041        # "APIM", little-endian word
-APP_VERSION = 0x0001
+APP_VERSION = 0x0002
+APP_META_CRC_LEN = 0x14       # metaCrc input: magic..buildTime
+APP_INFO_SIZE = 0x20
 
 DRV_BASE = 0x1FFF8800         # SRAM_L flash driver area
 DRV_MIN = 0x100
@@ -140,13 +158,17 @@ def nrc_desc(rsp):
     return "response %s" % " ".join("%02X" % b for b in rsp)
 
 
-# ------------------------------------------------------------- Intel HEX in
-def load_hex_records(path):
-    """Parse an Intel HEX file into {addr: byte} (linear + segment records)."""
+# ----------------------------------------------- firmware image records in
+def load_image_records(path):
+    """Parse an Intel HEX (.hex, ':' records) OR Motorola S-record (.s19,
+    S1/S2/S3) firmware file into {addr: byte}. The tester accepts either
+    artifact - both are patched by patch_crc.py."""
     mem = {}
     base = 0
     with open(path, "r") as f:
-        for lineno, line in enumerate(f, 1):
+        text = f.read()
+    if text.lstrip().startswith(":"):
+        for lineno, line in enumerate(text.splitlines(), 1):
             line = line.strip()
             if not line:
                 continue
@@ -170,46 +192,87 @@ def load_hex_records(path):
             else:
                 raise ValueError("%s:%d: unknown record type 0x%02X"
                                  % (path, lineno, rec_type))
+        return mem
+    for lineno, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if len(line) < 4 or line[0] != "S" or line[1] not in "123":
+            continue
+        count = int(line[2:4], 16)
+        raw = bytes.fromhex(line[4:4 + count * 2])
+        if len(raw) != count:
+            raise ValueError("%s:%d: S-record byte count mismatch" % (path, lineno))
+        chk = raw[-1]
+        if chk != (~(count + sum(raw[:-1]))) & 0xFF:
+            raise ValueError("%s:%d: S-record checksum mismatch" % (path, lineno))
+        kind = int(line[1])
+        addr_width = kind + 1
+        addr = int.from_bytes(raw[:addr_width], "big")
+        for i, b in enumerate(raw[addr_width:count - 1]):
+            mem[addr + i] = b
     return mem
 
 
-def build_app_span(hex_path):
-    """Rebuild the full [APP_BASE, APP_END) flash span from the patched hex.
+def build_app_span(image_path, slot):
+    """Rebuild the full [slotBase, slotEnd) flash span of one A/B slot from
+    the patched artifact (.hex or .s19).
 
     Gaps are 0xFF (the erased pattern - identical content in flash after the
-    download). Validates the AppImageInfo block and its patched whole-span
-    CRC exactly the way Boot_IsAppValid() will after the reset."""
-    span = bytearray([0xFF] * APP_SPAN)
-    mem = load_hex_records(hex_path)
+    download). Validates the AppImageInfo block completely - magic, version,
+    imageEnd, buildTime sanity, metaCrc over the first 20 bytes and the
+    patched whole-image CRC - exactly the way Boot_IsAppValid() will after
+    the reset."""
+    cfg = SLOTS[slot]
+    slot_base, slot_end, info_addr = cfg["base"], cfg["end"], cfg["info"]
+    slot_span = slot_end - slot_base          # 0x36000, 54 sectors of 4KB
+    span = bytearray([0xFF] * slot_span)
+    mem = load_image_records(image_path)
+    if not mem:
+        raise ValueError("no content records in %s" % image_path)
     lo, hi = min(mem), max(mem)
-    if lo < APP_BASE or hi >= APP_END:
-        raise ValueError("hex content [0x%X..0x%X] outside the App region "
-                         "[0x%X..0x%X]" % (lo, hi, APP_BASE, APP_END - 1))
+    if lo < slot_base or hi >= slot_end:
+        raise ValueError("%s: content [0x%X..0x%X] outside slot %s "
+                         "[0x%X..0x%X] - wrong artifact for this slot?"
+                         % (image_path, lo, hi, slot.upper(),
+                            slot_base, slot_end - 1))
     for addr, value in mem.items():
-        span[addr - APP_BASE] = value
+        span[addr - slot_base] = value
 
-    info = span[INFO_ADDR - APP_BASE: INFO_ADDR - APP_BASE + 32]
-    magic, version, image_end, crc = struct.unpack_from("<4I", info, 0)
+    info = span[info_addr - slot_base: info_addr - slot_base + APP_INFO_SIZE]
+    magic, version, image_end, crc, build_time, meta_crc = struct.unpack_from("<6I", info, 0)
     if magic != APP_MAGIC:
-        raise ValueError("AppImageInfo block not present/patched in the hex "
+        raise ValueError("AppImageInfo block not present/patched in %s "
                          "(magic 0x%08X at 0x%X) - flash the patched "
-                         "S32K144_QSAR.hex, not a raw binary" % (magic, INFO_ADDR))
-    if version != APP_VERSION or image_end != INFO_ADDR:
-        raise ValueError("AppImageInfo mismatch: version=%d imageEnd=0x%X"
-                         % (version, image_end))
-    calc = zlib.crc32(span[: INFO_ADDR - APP_BASE]) & 0xFFFFFFFF
+                         "S32K144_QSAR_%s artifact, not a raw binary"
+                         % (image_path, magic, info_addr, slot.upper()))
+    if version != APP_VERSION or image_end != info_addr:
+        raise ValueError("AppImageInfo mismatch: version=%d imageEnd=0x%X "
+                         "(want v%d @0x%X)"
+                         % (version, image_end, APP_VERSION, info_addr))
+    if build_time == 0 or build_time == 0xFFFFFFFF:
+        raise ValueError("buildTime not patched (0x%X) - run patch_crc.py "
+                         "app --slot %s" % (build_time, slot))
+    calc_meta = zlib.crc32(info[:APP_META_CRC_LEN]) & 0xFFFFFFFF
+    if calc_meta != meta_crc:
+        raise ValueError("metaCrc 0x%08X != computed 0x%08X over the info "
+                         "block's first %d bytes - artifact out of sync"
+                         % (meta_crc, calc_meta, APP_META_CRC_LEN))
+    calc = zlib.crc32(span[: info_addr - slot_base]) & 0xFFFFFFFF
     if calc != crc:
         raise ValueError("patched CRC 0x%08X != computed 0x%08X over "
-                         "[0x%X..0x%X) - hex/patch out of sync"
-                         % (crc, calc, APP_BASE, INFO_ADDR))
-    log("app span: %d bytes, info CRC 0x%08X verified" % (APP_SPAN, crc))
+                         "[0x%X..0x%X) - artifact/patch out of sync"
+                         % (crc, calc, slot_base, info_addr))
+    log("app span slot %s: %d bytes from %s, buildTime=%d, info CRC 0x%08X "
+        "verified" % (slot.upper(), slot_span, os.path.basename(image_path),
+                      build_time, crc))
     return span
 
 
 # --------------------------------------------------- minimal tester ISO-TP
 class IsoTp:
     """Tester-side transport. TX: SF/FF/CF with FC honoring (BS/STmin).
-    RX: single frames only (all protocol responses are <= 7 bytes)."""
+    RX: single frames AND multi-frame reassembly (FF -> FC 30 00 00 -> CFs,
+    e.g. the 15-byte 31 FF03 slot-status record - the only multi-frame
+    response of this protocol so far)."""
 
     def __init__(self, bus, req_id=REQ_ID, rsp_id=RSP_ID, min_stmin_s=0.0):
         self.bus = bus
@@ -291,10 +354,14 @@ class IsoTp:
         raise TimeoutError("no flow control frame from ECU")
 
     def recv(self, timeout):
-        """Receive one single-frame response payload, or None on timeout.
-        The full window is honored even when bus.recv returns immediately
-        (non-blocking backends): an empty read must not end the wait early."""
+        """Receive one response payload (single frame, or FF+CF reassembly),
+        or None on timeout. The full window is honored even when bus.recv
+        returns immediately (non-blocking backends): an empty read must not
+        end the wait early."""
         deadline = time.time() + timeout
+        mf_total = 0        # multi-frame state: 0 = idle (no FF seen)
+        mf_buf = None
+        mf_cf_count = 0     # consecutive frames accepted so far (SN check)
         while True:
             remaining = deadline - time.time()
             if remaining <= 0:
@@ -305,12 +372,29 @@ class IsoTp:
             if msg.arbitration_id != self.rsp_id:
                 continue
             d = list(msg.data)
-            if (d[0] >> 4) == 0x0:
+            pci = d[0] >> 4
+            if pci == 0x0:                               # single frame
                 return d[1:1 + (d[0] & 0x0F)]
-            # first/consecutive frames are not expected from this ECU;
-            # if one ever shows up, release it with a continue FC
-            if (d[0] >> 4) == 0x1:
+            if pci == 0x1:                               # first frame
+                mf_total = ((d[0] & 0x0F) << 8) | d[1]
+                mf_buf = bytearray(d[2:2 + min(6, mf_total)])
+                mf_cf_count = 0
+                # BS=0 / STmin=0: the ECU streams every CF back-to-back
                 self._send_frame([0x30, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+                continue
+            if pci == 0x2 and mf_buf is not None:        # consecutive frame
+                sn = d[0] & 0x0F
+                if sn != ((mf_cf_count + 1) & 0x0F):
+                    raise RuntimeError("wrong CF sequence number %d (want %d) "
+                                       "after %d/%d bytes"
+                                       % (sn, (mf_cf_count + 1) & 0x0F,
+                                          len(mf_buf), mf_total))
+                mf_cf_count += 1
+                mf_buf.extend(d[1:1 + min(7, mf_total - len(mf_buf))])
+                if len(mf_buf) >= mf_total:
+                    return bytes(mf_buf)
+                continue
+            # flow-control or stray frames while collecting: ignore
 
 
 # ----------------------------------------------------------------- UDS app
@@ -508,12 +592,123 @@ def download(u, addr, data, label):
     u.expect([0x37], [0x77], quiet=True)
 
 
+def read_slot_status(u):
+    """31 01 FF 03 readSlotStatus: both slots' metadata validity + buildTime
+    and the firmware's suggested download target. Needs no flash driver
+    (pure metadata reads), only the unlocked flashing-services gate."""
+    rsp = u.expect([0x31, 0x01, 0xFF, 0x03],
+                   [0x71, 0x01, 0xFF, 0x03], job_timeout=10)
+    if len(rsp) != 15:
+        raise RuntimeError("31 FF03 response is %d bytes, want 15" % len(rsp))
+    # 71 01 FF 03 | validA validB | timeA(4,BE) timeB(4,BE) | target
+    valid_a, valid_b = rsp[4], rsp[5]
+    time_a = int.from_bytes(bytes(rsp[6:10]), "big")
+    time_b = int.from_bytes(bytes(rsp[10:14]), "big")
+    target = rsp[14]
+    log("    slots: A valid=%d buildTime=%s, B valid=%d buildTime=%s, "
+        "target=%s"
+        % (valid_a,
+           str(time_a) if valid_a else "n/a",
+           valid_b,
+           str(time_b) if valid_b else "n/a",
+           "AB"[target] if target in (0, 1) else "0x%02X" % target))
+    return {"valid_a": valid_a, "valid_b": valid_b,
+            "time_a": time_a, "time_b": time_b, "target": target}
+
+
+def flash_one_slot(u, args, driver, artifacts, pass_no):
+    """One complete slot flashing pass: session entry (fresh in every pass -
+    the 11 01 between passes lands in the Boot or the flashed App), 31 FF03
+    target, driver download, per-slot erase/download/verify/commit, reset."""
+    enter_flash_session(u, mode=args.mode)
+
+    # ---- pick the target slot: --slot forces, 31 FF03 decides by default.
+    # The firmware rule: a metadata-invalid slot first (factory/recovery),
+    # otherwise the non-active one (the journal-activated image stays as the
+    # rollback copy). FF03 also cross-checks what the artifacts were built
+    # for before anything is erased.
+    log("[%d] reading A/B slot status (31 FF03)..." % pass_no)
+    status = read_slot_status(u)
+    if args.slot is not None:
+        slot = args.slot
+        log("    slot override: %s (firmware suggested %s)"
+            % (slot.upper(), "AB"[status["target"]]))
+    else:
+        if status["target"] not in (0, 1):
+            raise RuntimeError("31 FF03 returned an invalid target slot 0x%02X"
+                               % status["target"])
+        slot = "ab"[status["target"]]
+    cfg = SLOTS[slot]
+    slot_base, slot_end = cfg["base"], cfg["end"]
+    slot_span = slot_end - slot_base
+    span = build_app_span(artifacts[slot], slot)
+
+    # ---- flash driver into SRAM, checksum, start (arms the session).
+    # 0x24 on the 34 means the ECU is in a stale session (armed driver from
+    # a previous run, or a half-closed download). 11 01 clears it: the reset
+    # lands on the App if valid (hand over again) or the flashing session -
+    # both are clean, so the full flow simply restarts once.
+    log("[%d] downloading RAM flash driver to 0x1FFF8800..." % pass_no)
+    try:
+        download(u, DRV_BASE, driver, "driver")
+    except RuntimeError as exc:
+        if "0x24" not in str(exc):
+            raise
+        log("    34 refused (0x24) - stale session: recovering via 11 01")
+        reset_ecu(u)
+        enter_flash_session(u, mode="auto")
+        log("[%d] retrying RAM flash driver download..." % pass_no)
+        download(u, DRV_BASE, driver, "driver")   # fresh session: must pass
+
+    log("[%d] checksum + start driver..." % pass_no)
+    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(DRV_BASE)
+             + be32(len(driver)) + be32(zlib.crc32(driver) & 0xFFFFFFFF),
+             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=30)
+    u.expect([0x31, 0x01, 0xFF, 0x02], [0x71, 0x01, 0xFF, 0x02, 0x00])
+    log("    driver started, session armed")
+
+    # ---- erase the exact slot span, download it back (erase ledger
+    # contract; the anti-brick guard refuses the only valid slot -> the
+    # erase NRC here would be 0x22, by firmware design)
+    log("[%d] erasing slot %s 0x%X..0x%X..." % (pass_no, slot.upper(),
+                                                slot_base, slot_end - 1))
+    u.expect([0x31, 0x01, 0xFF, 0x00, 0x44] + be32(slot_base) + be32(slot_span),
+             [0x71, 0x01, 0xFF, 0x00, 0x00], job_timeout=60)
+    log("[%d] downloading slot %s span (%d bytes)..."
+        % (pass_no, slot.upper(), slot_span))
+    download(u, slot_base, span, "app slot %s" % slot.upper())
+
+    # ---- verify, commit (FF01 appends the activation journal record
+    # inside the Boot - the pending window covers the record write), reset
+    log("[%d] checksum + dependency check..." % pass_no)
+    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(slot_base)
+             + be32(slot_span) + be32(zlib.crc32(span) & 0xFFFFFFFF),
+             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=60)
+    if not args.skip_dep:
+        u.expect([0x31, 0x01, 0xFF, 0x01], [0x71, 0x01, 0xFF, 0x01, 0x00],
+                 job_timeout=60)
+    log("[%d] resetting (11 01) - Boot will CRC-validate slot %s and jump..."
+        % (pass_no, slot.upper()))
+    u.expect([0x11, 0x01], [0x51, 0x01])
+    time.sleep(1.0)   # board reset + boot decision (OLED only on the jump path)
+
+
 def main():
-    ap = argparse.ArgumentParser(description="QSAR UDS flashing tester")
+    ap = argparse.ArgumentParser(description="QSAR UDS flashing tester (A/B slots)")
     ap.add_argument("--interface", default="pcan", help="python-can interface")
     ap.add_argument("--channel", default="PCAN_USBBUS1")
     ap.add_argument("--bitrate", type=int, default=500000)
-    ap.add_argument("--app", default="cmake/build/S32K144_QSAR.hex")
+    ap.add_argument("--app-a", default="cmake/build/S32K144_QSAR_A.hex",
+                    help="slot A artifact (.hex or .s19, patched)")
+    ap.add_argument("--app-b", default="cmake/build/S32K144_QSAR_B.hex",
+                    help="slot B artifact (.hex or .s19, patched)")
+    ap.add_argument("--slot", default=None, choices=["a", "b"],
+                    help="force the target slot instead of the 31 FF03 "
+                         "firmware suggestion")
+    ap.add_argument("--factory", action="store_true",
+                    help="factory flow: flash BOTH slots in sequence (the "
+                         "same run re-hands over after the first reset); "
+                         "default is the OTA single-slot flow")
     ap.add_argument("--driver", default="cmake/build/S32K144_FlashDriver.bin")
     ap.add_argument("--skip-dep", action="store_true",
                     help="skip the 0xFF01 dependency routine")
@@ -527,7 +722,14 @@ def main():
                          "session; app = a running App must answer the handover")
     args = ap.parse_args()
 
-    span = build_app_span(args.app)
+    artifacts = {"a": args.app_a, "b": args.app_b}
+    # pre-validate BOTH artifacts (a factory run needs them both anyway, and
+    # an OTA run must fail before touching the bus if the target's artifact
+    # is missing - the target comes from the board's 31 FF03, not from here)
+    for s, path in artifacts.items():
+        if not os.path.isfile(path):
+            raise ValueError("slot %s artifact not found: %s" % (s.upper(), path))
+
     with open(args.driver, "rb") as f:
         driver = f.read()
     if not (DRV_MIN <= len(driver) <= DRV_MAX):
@@ -547,56 +749,20 @@ def main():
         log("tester pacing floor: %.1f ms between consecutive frames" % args.stmin_ms)
 
     try:
-        run_flashing(u, args, driver, span)
+        if args.factory:
+            log("FACTORY flow: flashing BOTH slots in one run")
+            flash_one_slot(u, args, driver, artifacts, 1)
+            # after the reset the freshly flashed App is running: re-enter
+            # through the handover, 31 FF03 now names the other slot
+            flash_one_slot(u, args, driver, artifacts, 2)
+            log("DONE - factory flashing complete, both slots programmed "
+                "(FC retries: %d)" % u.tp.fc_retry_count)
+        else:
+            flash_one_slot(u, args, driver, artifacts, 2)
+            log("DONE - OTA slot flashed and released (FC retries: %d)"
+                % u.tp.fc_retry_count)
     finally:
         bus.shutdown()
-
-
-def run_flashing(u, args, driver, span):
-    enter_flash_session(u, mode=args.mode)
-
-    # ---- flash driver into SRAM, checksum, start (arms the session).
-    # 0x24 on the 34 means the ECU is in a stale session (armed driver from
-    # a previous run, or a half-closed download). 11 01 clears it: the reset
-    # lands on the App if valid (hand over again) or the flashing session -
-    # both are clean, so the full flow simply restarts once.
-    log("[2] downloading RAM flash driver to 0x1FFF8800...")
-    try:
-        download(u, DRV_BASE, driver, "driver")
-    except RuntimeError as exc:
-        if "0x24" not in str(exc):
-            raise
-        log("    34 refused (0x24) - stale session: recovering via 11 01")
-        reset_ecu(u)
-        enter_flash_session(u, mode="auto")
-        log("[2] retrying RAM flash driver download...")
-        download(u, DRV_BASE, driver, "driver")   # fresh session: must pass
-
-    log("[3] checksum + start driver...")
-    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(DRV_BASE)
-             + be32(len(driver)) + be32(zlib.crc32(driver) & 0xFFFFFFFF),
-             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=30)
-    u.expect([0x31, 0x01, 0xFF, 0x02], [0x71, 0x01, 0xFF, 0x02, 0x00])
-    log("    driver started, session armed")
-
-    # ---- erase the exact span, download it back (erase ledger contract)
-    log("[4] erasing App region 0x%X..0x%X..." % (APP_BASE, APP_END - 1))
-    u.expect([0x31, 0x01, 0xFF, 0x00, 0x44] + be32(APP_BASE) + be32(APP_SPAN),
-             [0x71, 0x01, 0xFF, 0x00, 0x00], job_timeout=60)
-    log("[5] downloading App span (%d bytes)..." % APP_SPAN)
-    download(u, APP_BASE, span, "app")
-
-    # ---- verify, then hand over to the new image
-    log("[6] checksum + dependency check...")
-    u.expect([0x31, 0x01, 0x02, 0x02, 0x44] + be32(APP_BASE)
-             + be32(APP_SPAN) + be32(zlib.crc32(span) & 0xFFFFFFFF),
-             [0x71, 0x01, 0x02, 0x02, 0x00], job_timeout=60)
-    if not args.skip_dep:
-        u.expect([0x31, 0x01, 0xFF, 0x01], [0x71, 0x01, 0xFF, 0x01, 0x00],
-                 job_timeout=60)
-    log("[7] resetting (11 01) - Boot will CRC-validate and jump...")
-    u.expect([0x11, 0x01], [0x51, 0x01])
-    log("DONE - new App flashed and released (FC retries: %d)" % u.tp.fc_retry_count)
 
 
 if __name__ == "__main__":

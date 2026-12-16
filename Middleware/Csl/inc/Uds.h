@@ -43,10 +43,12 @@ typedef void (*Uds_ServiceHandlerType)(const uint8* request, uint16 length);
 /*Reprogramming routine identifiers: 0xFF00/0xFF01 are the ISO 14229-1
 predefined ones (0x0202 checkMemory is the de-facto industry standard for
 the checksum step); 0xFF02 is this project's RAM flash driver start
-(Common/FlashDriverInfo.h).*/
+(Common/FlashDriverInfo.h); 0xFF03 is this project's A/B slot status read
+(Boot/src/Fl.c, response layout in Fl.h - no flash driver needed).*/
 #define UDS_ROUTINE_ERASE_MEMORY                     0xFF00U
 #define UDS_ROUTINE_CHECK_PROGRAMMING_DEPENDENCIES   0xFF01U
 #define UDS_ROUTINE_START_FLASH_DRIVER               0xFF02U
+#define UDS_ROUTINE_READ_SLOT_STATUS                 0xFF03U
 #define UDS_ROUTINE_CHECK_MEMORY                     0x0202U
 #define UDS_ROUTINE_SUB_FUNCTION_START               0x01U
 #define UDS_DID_VIN                                  0xF190U

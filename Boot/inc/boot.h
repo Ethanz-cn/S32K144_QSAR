@@ -12,11 +12,17 @@
 #define BOOT_H
 
 #include "api.h"
+#include "typedefs.h"
 
-/*TRUE when the App image metadata (magic + build-time whole-image CRC,
- * Common/AppImageInfo.h) validates against the flash content*/
-boolean Boot_IsAppValid(void);
+/*TRUE when the slot's App image metadata (Common/AppSlots.h/AppImageInfo.h)
+validates AND the whole-image CRC matches the flash content. Parameters:
+APP_SLOT_A / APP_SLOT_B (Common/AppSlots.h).*/
+boolean Boot_IsAppValid(uint8 slot);
 
-void Boot_JumpToApp(void);
+/*Validate the chosen slot image and jump (writes the BOOT_CMD_JUMP_TO_APP
+handshake record with the slot index for the App runtime display first).
+Returns without jumping when the SP/PC sanity checks refuse the image -
+main() then stays in the flashing session.*/
+void Boot_JumpToApp(uint8 slot);
 
 #endif

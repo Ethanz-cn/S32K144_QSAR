@@ -27,7 +27,12 @@ The guard lets the host test suite redirect the block into process memory
 typedef enum
 {
     BOOT_CMD_NONE = 0U,
-    BOOT_CMD_ENTER_FLASHING = 1U   /*App requests reset-into-boot flashing*/
+    BOOT_CMD_ENTER_FLASHING = 1U,  /*App requests reset-into-boot flashing*/
+    BOOT_CMD_JUMP_TO_APP = 2U      /*Boot announces the jump: param0 carries
+                                   the activated slot index (A/B) for the
+                                   App runtime display - written right
+                                   before Boot_JumpToApp, consumed by the
+                                   App at startup (see image_info.c)*/
 } Boot_CmdType;
 
 typedef struct

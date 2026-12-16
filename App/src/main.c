@@ -29,6 +29,7 @@ extern "C"{
  3) internal and external interfaces from this unit
 ==================================================================================================*/
 #include "main_includes.h"
+#include "image_info.h"
 
 /*==================================================================================================
                                         LOCAL MACROS
@@ -62,6 +63,13 @@ extern "C"{
 /*==================================================================================================
                                        GLOBAL VARIABLES
 ==================================================================================================*/
+
+/**
+@brief A/B slot this image runs from (APP_SLOT_A/APP_SLOT_B, Common/AppSlots.h),
+       consumed once from the Boot handshake before the RTOS starts - the
+       OLED task only reads it (App/inc/image_info.h).
+*/
+uint8 g_appRunningSlot = APP_SLOT_NONE;
 
 /**
 @brief This is the global variable that holds all the sample app specific data
@@ -104,6 +112,11 @@ int main(void)
 {
 
     Hal_Init();
+
+    /*A/B slot handshake consume: must run before anything can overwrite
+    the block (the UDS 10 02 flashing handover writes it, App/src/image_info.c
+    documents the protocol) - the OLED task formats g_appRunningSlot only*/
+    g_appRunningSlot = App_GetRunningSlot();
 
     osKernelInitialize();  /* Call init function for freertos objects (in freertos.c) */
     MX_FREERTOS_Init();

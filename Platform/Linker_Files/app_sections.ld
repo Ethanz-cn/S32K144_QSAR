@@ -4,12 +4,17 @@
 **     Compiler:            GNU C Compiler
 **
 **     Abstract:
-**         Linker file for the GNU C Compiler - APPLICATION image
+**         Common section layout for the GNU C Compiler - APPLICATION
+**         images (dual-slot A/B). This file carries NO MEMORY block and
+**         NO address constants: it is INCLUDEd by the thin per-slot
+**         linker scripts S32K1xx_app_flash_A.ld / S32K1xx_app_flash_B.ld,
+**         which define APP_IMAGE_INFO_ADDR and the MEMORY areas for their
+**         slot first. Compiling/linking one object set into two slot
+**         images this way keeps every .o identical for both slots.
 **
-**     Memory map (see Documents/Memory_Map.md):
-**         Boot            0x00000000 - 0x0000FFFF  (64KB, reserved)
-**         Application     0x00010000 - 0x0007BFFF  (432KB, this image)
-**         Fls test area   0x0007C000 - 0x0007FFFF  (16KB, via Fls only)
+**     Slot layout (see Documents/Memory_Map.md, Common/AppSlots.h):
+**         Slot A        0x00010000 - 0x00045FFF  (216KB, info at 0x45FE0)
+**         Slot B        0x00046000 - 0x0007BFFF  (216KB, info at 0x7BFE0)
 **
 **     Copyright (c) 2015-2016 Freescale Semiconductor, Inc.
 **     Copyright 2017-2018 NXP
@@ -31,24 +36,7 @@ STACK_SIZE = DEFINED(__stack_size__) ? __stack_size__ : 0x00001000;
  */
 M_VECTOR_RAM_SIZE = DEFINED(__flash_vector_table__) ? 0x0 : 0x0400;
 
-/* Specify the memory areas */
-MEMORY
-{
-  /* Flash */
-  m_interrupts          (RX)  : ORIGIN = 0x00010000, LENGTH = 0x00000400
-  m_flash_config        (RX)  : ORIGIN = 0x00010400, LENGTH = 0x00000010
-  m_text                (RX)  : ORIGIN = 0x00010410, LENGTH = 0x0006BBF0
-
-  /* SRAM_L */
-  m_data                (RW)  : ORIGIN = 0x1FFF8000, LENGTH = 0x00008000
-
-  /* SRAM_U */
-  m_data_2              (RW)  : ORIGIN = 0x20000000, LENGTH = 0x00007000
-}
-
 /* Define output sections */
-/* App image metadata address, mirrors Common/AppImageInfo.h */
-APP_IMAGE_INFO_ADDR = 0x0007BFE0;
 
 SECTIONS
 {
@@ -77,9 +65,9 @@ SECTIONS
     *(.text)                 /* .text sections (code) */
     *(.text*)                /* .text* sections (code) */
     *(.rodata)               /* .rodata sections (constants, strings, etc.) */
-    *(.rodata*)              /* .rodata* sections (constants, strings, etc.) */
+    *(.rodata*)               /* .rodata* sections (constants, strings, etc.) */
     *(.init)                 /* section used in crti.o files */
-    *(.fini)                 /* section used in crti.o files */
+    *(.fini)                 /* section used in crtbegin.o files */
     *(.eh_frame)             /* section used in crtbegin.o files */
     . = ALIGN(4);
   } > m_text
@@ -189,7 +177,7 @@ SECTIONS
   } > m_data_2
 
   /* Boot<->App handshake: fixed noinit block at the top of SRAM_U
-     (see Common/inc/Boot_Handshake.h). The stack is clamped below it so
+     (see Common/Boot_Handshake.h). The stack is clamped below it so
      soft resets keep the handshake content intact. */
   __HandshakeBase = ORIGIN(m_data_2) + LENGTH(m_data_2) - 0x20;
   .handshake __HandshakeBase (NOLOAD) :
@@ -212,11 +200,14 @@ SECTIONS
     __stack_end__ = .;
   } > m_data_2
 
-  /* App image metadata: fixed block at the very end of the App region
-     (Common/AppImageInfo.h). The Boot reads magic + whole-image CRC from
-     here before jumping; cmake/scripts/patch_crc.py patches the crc32
-     word after the link. KEEP keeps it through --gc-sections even though
-     nothing in the App references it. */
+  /* App image metadata: fixed block at the very end of THIS slot
+     (Common/AppSlots.h, APP_IMAGE_INFO_ADDR comes from the per-slot
+     shell script). The Boot validates magic + version + imageEnd +
+     metaCrc + whole-image CRC from here before jumping;
+     cmake/scripts/patch_crc.py patches imageEnd/crc32/buildTime/metaCrc
+     post-build (sentinels in the linked image, per-slot values after
+     patching). KEEP keeps it through --gc-sections even though nothing
+     in the App references it. */
   .imageinfo APP_IMAGE_INFO_ADDR :
   {
     KEEP(*(.imageinfo))

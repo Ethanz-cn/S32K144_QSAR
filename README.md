@@ -88,12 +88,13 @@ Two compilation manners are provided in this project: the primary **CMake & Ninj
 The  **CMake & Ninja**  workflow is the official, maintained compilation method for the master branch. Users only need to double-click `build.bat` or `clean&build.bat` inside the `cmake/` directory to complete the full build process automatically. All core project configuration files, including CMakeLists.txt, cross-compiler toolchain definition and preload scripts, are stored under the `cmake/` folder.
 Each software module is compiled separately and packaged into static library `.a` files. Compiled artifacts are output to module‑specific `*_out` folders. All static libraries are further linked to generate final firmware outputs: `.elf`, `.hex`, `.s19` and `.map`.
 
-One build pass produces **three images** (see `Documents/Memory_Map.md` for the partition authority):
+One build pass produces **four images** (see `Documents/Memory_Map.md` for the partition authority):
 
 | Image | Linked at | Content |
 | ------------------ | -------- | ------------------------------------------ |
-| `S32K144_QSAR.*` | `0x00010000` | Application (FreeRTOS, UDS/J1939 services) |
-| `S32K144_Boot.*` | `0x00000000` | Bootloader (bare-metal: validates App, jumps; hosts the UDS flashing server) |
+| `S32K144_QSAR_A.*` | `0x00010000` | Application, slot A (FreeRTOS, UDS/J1939 services; compiled once, linked twice) |
+| `S32K144_QSAR_B.*` | `0x00046000` | Application, slot B (the identical object set, slot-tail metadata patched per slot) |
+| `S32K144_Boot.*` | `0x00000000` | Bootloader (bare-metal: picks an A/B slot, validates, jumps; hosts the UDS flashing server) |
 | `S32K144_FlashDriver.bin/.s19/.hex` | `0x1FFF8800` (SRAM_L) | Downloadable RAM flash driver (MCAL Fls behind the `FlsDrv_ApiType` table); the tester downloads it in every programming session and the Boot starts it via routine `31 FF02` |
 
 Boot is bare-metal by design: it shares **Mcal** and parts of **Middleware** (Uds/CanTp/CanIf) with the App through static libraries, while its own MCAL slice (`Boot/src/boot_mcal.c`) keeps App-only peripherals out of the boot link. The Boot itself carries **no flash backend**: all erase/program work is done by the downloaded RAM flash driver, whose RAM-executed AC routines load to fixed SRAM_L slots (`0x1FFFD000/0x1FFFD100`) at each job start.
@@ -121,13 +122,18 @@ Artifacts coming out of `cmake/build.bat`:
 | Artifact | Linked at | Role |
 | ------------------------ | ------------ | ----------------------------------------------- |
 | `S32K144_Boot.s19/.hex` | `0x00000000` | Resident bootloader (ROM); carries no flash backend - the flashing backend is downloaded at session start |
-| `S32K144_QSAR.s19/.hex` | `0x00010000` | Application; its tail carries the `AppImageInfo` block (magic + whole-image CRC patched by `cmake/scripts/patch_crc.py` after the link) |
+| `S32K144_QSAR_A.s19/.hex` | `0x00010000` | Application, slot A; the slot-tail `AppImageInfo` block (magic + version + imageEnd + whole-slot-image CRC + buildTime + metaCrc) is patched by `cmake/scripts/patch_crc.py --slot a` after the link |
+| `S32K144_QSAR_B.s19/.hex` | `0x00046000` | Application, slot B (same object set, `--slot b` metadata) |
 | `S32K144_FlashDriver.bin/.s19/.hex` | `0x1FFF8800` (SRAM_L) | Downloadable RAM flash driver; header crc32 + imageSize patched by `patch_crc.py` (mode `driver`). **The tester downloads the `.bin`** (contiguous, gap-free); the `.s19/.hex` are for debug tooling only and may carry address gaps |
 
-Boot decision on every reset: no flashing handover in the handshake block -> validate the App
-(metadata magic + CRC-32 over `[0x00010000, 0x0007BFE0)`, plus the classic SP/PC check at the jump) ->
-jump when valid, otherwise park in the flashing session. A broken download therefore always
-self-recovers into a programmable ECU.
+Boot decision on every reset (read-only; the status sector `0x7F000` carries an append-only
+activation journal, see `Common/AppSlots.h`): no flashing handover in the handshake block ->
+pick a slot - the journal-active slot if its metadata is valid, otherwise the metadata-valid
+slot with the larger `buildTime` (tie -> A) -> whole-image CRC over `[slotBase, slotInfo)`;
+if that CRC fails the OTHER slot gets one retry (rollback to the previous version). Neither
+slot boots -> park in the flashing session. Before the jump the Boot writes the activated
+slot into the SRAM handshake (`BOOT_CMD_JUMP_TO_APP`), which the App shows as its `RUN:A/B`
+OLED line. A broken download therefore always self-recovers into a programmable ECU.
 
 Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 0x36 messages capped at
 4095 bytes incl. SID + block counter = 4093 data bytes per block):
@@ -155,14 +161,26 @@ Tester sequence (CAN0, physical 0x7E0 / 0x7E8, classic ISO-TP, 0x36 messages cap
 31 01 0202 44 1FFF8800 <drvSize> <crc1>  78 -> 71 01 02 02 00        driver checksum (whole downloaded range)
 31 01 FF02                         -> 71 01 FF02 00                 start flash driver: header + CRC validated,
                                                                     its API table bound - now flash jobs work
---- stage 2: application download (executed by the downloaded driver) ---
-31 01 FF00 44 00010000 0006C000    -> 78 -> 71 01 FF00 00           erase App region (sectors 16..123)
-34 44 00010000 0006C000            -> 74 20 0F FF                   (only after the erased range)
+--- stage 2: pick the target slot + application download (executed by the downloaded driver) ---
+31 01 FF03                         -> 71 01 FF03 <vA> <vB> <tA4> <tB4> <target>
+                                                                    slot status (needs no driver):
+                                                                    vA/vB = metadata valid flags,
+                                                                    tA/tB = buildTime (BE, 0xFFFFFFFF
+                                                                    when invalid), target = download
+                                                                    slot (invalid slot first, else the
+                                                                    non-active one; --slot overrides)
+31 01 FF00 44 <slotBase> 00036000  -> 78 -> 71 01 FF00 00           erase ONE slot (216KB, 54 sectors;
+                                                                    erasing the only metadata-valid
+                                                                    slot answers NRC 0x22 - anti-brick)
+34 44 <slotBase> 00036000          -> 74 20 0F FF                   (only after the erased range)
 36 01 .. 76 / 36 02 .. 76 / ...    77                               App blocks, phrase-aligned writes
 37                                 -> 77
-31 01 0202 44 00010000 0006C000 <crc2>  78 -> 71 01 02 02 00        App checksum (whole erased range)
-31 01 FF01                         -> 71 01 FF01 00                 metadata + whole-image CRC
-11 01                              -> 51 01, then reset -> boot -> new App
+31 01 0202 44 <slotBase> 00036000 <crc2>  78 -> 71 01 02 02 00       App checksum (whole erased range)
+31 01 FF01                         -> 78 -> 71 01 FF01 00           metadata + whole-image CRC; on PASS
+                                                                    the Boot commits the activation by
+                                                                    appending a journal record to the
+                                                                    status sector (0x78 covers it)
+11 01                              -> 51 01, then reset -> boot picks the slot -> new App
 ```
 
 Notes:
@@ -175,8 +193,9 @@ Notes:
   the header (magic/version/imageSize + content CRC behind the header) before binding - a failed
   start answers `7F 31 72` and consumes the download: re-download, then start again. Until a
   driver is started, `31 FF00` and the dependency check answer NRC 0x22 (conditions not correct).
-- `31 FF00` requires the started flash driver; its range must be sector (4KB) aligned inside the
-  App region.
+- `31 FF00` requires the started flash driver; its range must be sector (4KB) aligned inside
+  ONE A/B slot (216KB each, `Common/AppSlots.h`) and must not cover the only metadata-valid
+  slot (anti-brick, NRC 0x22) - with both slots valid either one may be erased.
 - `<crc>` values are plain CRC-32 (zlib-compatible) over the addressed range, computed by the
   tester from the file it downloads.
 - During a 4KB-sector erase the CPU stalls on flash fetches (single-bank flash; the erase loop
@@ -231,9 +250,16 @@ Tool requirements (as validated on the reference setup):
 
 Behavior beyond sending the frames:
 
-- rebuilds the full 442368-byte App span from the patched `S32K144_QSAR.hex` (gaps filled 0xFF,
-  `AppImageInfo` block included) and **self-checks the patched CRC against the reconstructed span
-  before touching the bus** - the same validation `Boot_IsAppValid()` applies after the reset;
+- asks the board for the download target with `31 FF03` at session start (slot states +
+  buildTimes + the firmware's suggestion; `--slot a|b` forces a choice) and rebuilds the
+  full 221184-byte span of THAT slot from its patched `S32K144_QSAR_A/B` artifact
+  (.hex or .s19, auto-detected; gaps filled 0xFF, `AppImageInfo` block at the slot tail
+  included) - **self-checking magic/version/imageEnd/buildTime/metaCrc and the patched
+  CRC against the reconstructed span before touching the bus**, the same validation
+  `Boot_IsAppValid()` applies after the reset;
+- `--factory` flashes BOTH slots in one run: after the first `11 01` the fresh App
+  re-hands over (`10 03`/`10 02`) and `31 FF03` then names the other slot; without it
+  the flow is the OTA single-slot upgrade;
 - chunks the 0x36 messages to the advertised limit (4095 bytes incl. SID + counter = 4093 data
   bytes), honors FC block size / STmin, and rides out NRC 0x78 pendings with a per-wait window
   (1.5 s) wider than the ECU's 1 s pending-repeat period;

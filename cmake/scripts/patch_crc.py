@@ -11,11 +11,18 @@ RE-READS the patched file to verify the value landed. Both output formats
 (.s19 and .hex) are patched so the Boot reads consistent values no matter
 which file the tester downloads.
 
-Modes (mirrors Common/AppImageInfo.h and Common/FlashDriverInfo.h):
+Modes (mirror Common/AppImageInfo.h / Common/AppSlots.h /
+Common/FlashDriverInfo.h - update the constants together):
 
-  app <s19> <hex>
-      App image: CRC over [0x10000, 0x7BFE0) patched into the crc32 field of
-      the AppImageInfo block at 0x7BFE0.
+  app --slot a|b <s19> <hex>
+      One A/B slot image: over [slotBase, slotInfoAddr) patches the whole
+      image CRC-32 into the AppImageInfo block at the slot tail, plus the
+      slot's info address (imageEnd), the git HEAD commit epoch (buildTime,
+      uint32 seconds) and finally metaCrc = CRC-32 over the block's first
+      20 bytes (protecting the block itself). Refuses to run on an image
+      that does not carry the link-time sentinels ("PATC"/"1END"/"TIME" and
+      version 2) - a silently skipped or double-applied patch would ship an
+      image the Boot refuses at startup.
 
   driver <bin> <s19> <hex>
       RAM flash driver image (linked at 0x1FFF8800): CRC-32 over the image
@@ -27,7 +34,8 @@ Modes (mirrors Common/AppImageInfo.h and Common/FlashDriverInfo.h):
       gaps that do not exist in RAM.
 
   selftest
-      builds synthetic images, patches them, verifies - no firmware
+      builds synthetic slot-A/slot-B images, patches them, verifies every
+      patched field (imageEnd / crc32 / buildTime / metaCrc) - no firmware
       artifacts needed.
 
 Exits non-zero if anything did not land (a silently skipped patch would
@@ -36,13 +44,33 @@ ship an image the Boot refuses at startup).
 Pure standard library, no pip dependencies.
 """
 
+import os
 import sys
+import subprocess
 import zlib
 import struct
 
-APP_IMAGE_BASE = 0x00010000
-APP_IMAGE_INFO_ADDR = 0x0007BFE0
-APP_INFO_CRC_OFF = 0x0C              # crc32 field inside the info block
+# ---- slot geometry + AppImageInfo v2 contract (Common/AppSlots.h,
+# ---- Common/AppImageInfo.h) - THE shared constants with the C code
+APP_IMAGE_MAGIC = 0x4D495041          # "APIM", little-endian word
+APP_IMAGE_VERSION = 0x0002
+
+APP_SLOTS = {
+    'a': {'base': 0x00010000, 'end': 0x00046000, 'info': 0x00045FE0},
+    'b': {'base': 0x00046000, 'end': 0x0007C000, 'info': 0x0007BFE0},
+}
+
+APP_INFO_OFF_IMAGEEND = 0x08          # field offsets inside the 32-byte block
+APP_INFO_OFF_CRC = 0x0C
+APP_INFO_OFF_BUILDTIME = 0x10
+APP_INFO_OFF_METACRC = 0x14
+APP_META_CRC_LEN = 0x14               # metaCrc input: magic..buildTime
+
+# link-time sentinels (Common/AppImageInfo.h): the C initializer must carry
+# exactly these - patch_crc refuses anything else (drift or double patch)
+APP_SENTINEL_CRC = 0x50415443         # "PATC"
+APP_SENTINEL_END = 0x444E4531         # "1END"
+APP_SENTINEL_TIME = 0x454D4954        # "TIME"
 
 FLASH_DRIVER_BASE = 0x1FFF8800       # Common/FlashDriverInfo.h
 FLASH_DRIVER_INFO_SIZE = 0x20        # fixed-layout header extent
@@ -52,6 +80,21 @@ FLASH_DRIVER_SIZE_OFF = 0x10         # imageSize field inside the header
 
 class PatchError(Exception):
     pass
+
+
+def git_head_epoch():
+    """Build timestamp contract: git HEAD commit epoch in seconds - identical
+    for local builds and CI (both run inside a checkout, no clock involved).
+    Repo root = two levels above this script (cmake/scripts/patch_crc.py)."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        out = subprocess.check_output(
+            ['git', '-C', repo, 'log', '-1', '--format=%ct'],
+            stderr=subprocess.STDOUT)
+        return int(out.strip())
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        raise PatchError('cannot read git HEAD epoch in %s - buildTime must '
+                         'come from the commit, not the wall clock' % repo)
 
 
 class SparseImage:
@@ -216,28 +259,70 @@ def _load(filenames):
     return imgs
 
 
-def patch_app(app_s19, app_hex):
+def patch_app_slot(app_s19, app_hex, slot, build_time):
+    """Slot image (A/B): CRC over [slotBase, slotInfoAddr) + the slot's info
+    address (imageEnd) + buildTime patched into the AppImageInfo block at
+    the slot tail, metaCrc (CRC over the block's first 20 bytes) written
+    LAST so it covers the other patched fields. Verifies the sentinels
+    BEFORE patching (drift / double-patch detector) and re-reads everything
+    afterwards. All fields little-endian: the Boot reads them as native
+    Cortex-M uint32."""
+    cfg = APP_SLOTS[slot]
+    base, info_addr = cfg['base'], cfg['info']
     (img_s19, text_s19), (img_hex, text_hex) = _load([app_s19, app_hex])
-    crc = zlib.crc32(img_s19.get(APP_IMAGE_BASE,
-                                 APP_IMAGE_INFO_ADDR - APP_IMAGE_BASE)) & 0xFFFFFFFF
-    crc_hex = zlib.crc32(img_hex.get(APP_IMAGE_BASE,
-                                     APP_IMAGE_INFO_ADDR - APP_IMAGE_BASE)) & 0xFFFFFFFF
-    # LITTLE-endian: the Boot reads meta->crc32 as a native Cortex-M uint32
-    # (boot.c Boot_IsAppValid / Fl.c DepPump) - a big-endian patch would
-    # byte-swap the value and fail the compare on hardware
-    field = struct.pack('<I', crc)
-    text_s19 = write_s19(text_s19, APP_IMAGE_INFO_ADDR + APP_INFO_CRC_OFF, field)
-    text_hex = write_ihex(text_hex, APP_IMAGE_INFO_ADDR + APP_INFO_CRC_OFF, field)
 
-    # verify: re-parse both files, the field must read back as the CRC
-    for fmt, text in (('s19', text_s19), ('hex', text_hex)):
+    # sentinel gate: magic + version + the three patch sentinels must read
+    # back exactly what image_info.c linked (any drift = wrong artifact or
+    # an already-patched file - never patch twice)
+    for fmt, img in (('s19', img_s19), ('hex', img_hex)):
+        magic, version, end, crc, btime = struct.unpack(
+            '<5I', img.get(info_addr, 20))
+        if magic != APP_IMAGE_MAGIC:
+            raise PatchError('%s: no AppImageInfo block at 0x%08X (magic '
+                             '0x%08X) - is this the patched slot-%s image?'
+                             % (fmt, info_addr, magic, slot))
+        if (version, end, crc, btime) != (APP_IMAGE_VERSION, APP_SENTINEL_END,
+                                          APP_SENTINEL_CRC, APP_SENTINEL_TIME):
+            raise PatchError('%s: slot %s image does not carry the v2 '
+                             'sentinels (version=%d end=0x%08X crc=0x%08X '
+                             'time=0x%08X) - wrong version or already '
+                             'patched' % (fmt, slot, version, end, crc, btime))
+
+    crc = zlib.crc32(img_s19.get(base, info_addr - base)) & 0xFFFFFFFF
+    crc_hex = zlib.crc32(img_hex.get(base, info_addr - base)) & 0xFFFFFFFF
+
+    # stage the patched block: imageEnd/crc32/buildTime first, metaCrc over
+    # the first 20 bytes LAST (it protects the three patched fields)
+    block = bytearray(img_s19.get(info_addr, 32))
+    block[APP_INFO_OFF_IMAGEEND:APP_INFO_OFF_IMAGEEND + 4] = struct.pack('<I', info_addr)
+    block[APP_INFO_OFF_CRC:APP_INFO_OFF_CRC + 4] = struct.pack('<I', crc)
+    block[APP_INFO_OFF_BUILDTIME:APP_INFO_OFF_BUILDTIME + 4] = struct.pack('<I', build_time)
+    meta_crc = zlib.crc32(bytes(block[:APP_META_CRC_LEN])) & 0xFFFFFFFF
+    block[APP_INFO_OFF_METACRC:APP_INFO_OFF_METACRC + 4] = struct.pack('<I', meta_crc)
+    # the hex image can carry a different body CRC (sparse gaps) - same block
+    # layout though
+    block_hex = bytearray(block)
+    block_hex[APP_INFO_OFF_CRC:APP_INFO_OFF_CRC + 4] = struct.pack('<I', crc_hex)
+    meta_crc_hex = zlib.crc32(bytes(block_hex[:APP_META_CRC_LEN])) & 0xFFFFFFFF
+    block_hex[APP_INFO_OFF_METACRC:APP_INFO_OFF_METACRC + 4] = struct.pack('<I', meta_crc_hex)
+
+    text_s19 = write_s19(text_s19, info_addr, bytes(block))
+    text_hex = write_ihex(text_hex, info_addr, bytes(block_hex))
+
+    # verify: re-parse both files, every patched field must read back
+    for fmt, text, want_crc, want_meta in (('s19', text_s19, crc, meta_crc),
+                                           ('hex', text_hex, crc_hex, meta_crc_hex)):
         img = parse_s19(text) if fmt == 's19' else parse_ihex(text)
-        stored = int.from_bytes(img.get(APP_IMAGE_INFO_ADDR + APP_INFO_CRC_OFF, 4), 'little')
-        if stored != crc:
-            raise PatchError('%s: crc32 field did not land (read 0x%08X, want 0x%08X)'
-                             % (fmt, stored, crc))
-    print('app: crc32 [0x%08X..0x%08X) = 0x%08X (patched + verified)'
-          % (APP_IMAGE_BASE, APP_IMAGE_INFO_ADDR, crc))
+        fields = struct.unpack('<6I', img.get(info_addr, 24))
+        got = (fields[2], fields[3], fields[4], fields[5])
+        want = (info_addr, want_crc, build_time, want_meta)
+        if got != want:
+            raise PatchError('%s: fields did not land (end/crc/time/meta = %s, '
+                             'want %s)' % (fmt, ['0x%08X' % v for v in got],
+                                           ['0x%08X' % v for v in want]))
+    print('app slot %s: imageEnd=0x%08X, crc32 [0x%08X..0x%08X) = 0x%08X, '
+          'buildTime=%d, metaCrc=0x%08X (patched + verified)'
+          % (slot, info_addr, base, info_addr, crc, build_time, meta_crc))
 
     with open(app_s19, 'w') as f:
         f.write(text_s19)
@@ -306,9 +391,13 @@ def patch_driver(driver_bin, driver_s19, driver_hex):
 
 
 def selftest():
-    """synthesize standard S2/IHEX images (same record layout objcopy
-    emits), patch, re-read, verify - including a deliberately corrupted
-    checksum case that must be rejected."""
+    """synthesize standard S2/IHEX slot images (same record layout objcopy
+    emits), patch both slots, verify every patched field (imageEnd /
+    crc32 / buildTime / metaCrc), then the negative gates: a wrong sentinel
+    and a wrong version must be refused. Also keeps the low-level checks:
+    untouched body survives byte-exact, record checksums enforced."""
+    import tempfile
+
     def srec(addr, data):
         # standard S2: S2 <count> <addr(3)> <data> <chk>, count = 3+len+1
         cnt = 3 + len(data) + 1
@@ -316,45 +405,124 @@ def selftest():
         chk = (~sum([cnt] + list(body))) & 0xFF
         return 'S2%02X' % cnt + body.hex().upper() + '%02X' % chk
 
-    body = bytes(range(0x10))
-    info = struct.pack('<IIII', 0x4D495041, 1, APP_IMAGE_INFO_ADDR, 0) + b'\xFF' * 16
-    text = '\n'.join([srec(APP_IMAGE_BASE, body),
-                      srec(APP_IMAGE_INFO_ADDR, info[:16]),
-                      'S9030000FC']) + '\n'
+    def ihex_rec(addr, data):
+        # one extended-linear-address record pair + data record
+        hi = (addr >> 16) & 0xFFFF
+        off = addr & 0xFFFF
+        def line(cnt, o, rt, payload):
+            chk = (-(cnt + (o >> 8) + (o & 0xFF) + rt + sum(payload))) & 0xFF
+            return ':%02X%04X%02X%s%02X' % (cnt, o, rt, payload.hex().upper(), chk)
+        return (line(2, 0, 0x04, struct.pack('>H', hi)) + '\n' +
+                line(len(data), off, 0x00, data))
 
-    crc = zlib.crc32(body) & 0xFFFFFFFF
-    field = struct.pack('<I', crc)
-    patched = write_s19(text, APP_IMAGE_INFO_ADDR + APP_INFO_CRC_OFF, field)
-    img = parse_s19(patched)
-    stored = int.from_bytes(img.get(APP_IMAGE_INFO_ADDR + APP_INFO_CRC_OFF, 4), 'little')
-    assert stored == crc, 'crc patch failed: 0x%08X != 0x%08X' % (stored, crc)
-    # the untouched image body must survive byte-exact
-    assert img.get(APP_IMAGE_BASE, len(body)) == body, 'body corrupted'
-    # every emitted record must carry a valid checksum
-    for line in patched.splitlines():
-        parts = _srec_parts(line.strip())
-        if parts is not None:
-            _, count, raw = parts
-            assert raw[-1] == (~(count + sum(raw[:-1]))) & 0xFF, 'record checksum broken'
+    build_time = 1797159768   # fixed epoch for the synthetic checks
+    tmpdir = tempfile.mkdtemp(prefix='patch_crc_selftest_')
+    body = bytes(range(0x10)) * 4
 
-    # corrupt-checksum rejection
-    bad = patched.replace('\n', '\n', 1)
-    lines = patched.splitlines()
+    # sentinel info block exactly as image_info.c links it (v2)
+    info = struct.pack('<6I', APP_IMAGE_MAGIC, APP_IMAGE_VERSION,
+                       APP_SENTINEL_END, APP_SENTINEL_CRC,
+                       APP_SENTINEL_TIME, 0) + b'\xFF' * 8
+
+    for slot in ('a', 'b'):
+        cfg = APP_SLOTS[slot]
+        s19_path = os.path.join(tmpdir, 'slot_%s.s19' % slot)
+        hex_path = os.path.join(tmpdir, 'slot_%s.hex' % slot)
+        with open(s19_path, 'w') as f:
+            f.write('\n'.join([srec(cfg['base'], body),
+                               srec(cfg['info'], info[:16]),
+                               srec(cfg['info'] + 16, info[16:]),
+                               'S9030000FC']) + '\n')
+        with open(hex_path, 'w') as f:
+            f.write(ihex_rec(cfg['base'], body) + '\n' +
+                    ihex_rec(cfg['info'], info) + '\n:00000001FF\n')
+
+        patch_app_slot(s19_path, hex_path, slot, build_time)
+
+        # re-read and cross-check every patched field against the contract.
+        # the image CRC means the sparse flash view: the gap between the
+        # synthetic body and the info block reads back as erased (0xFF),
+        # exactly what the Boot hashes on hardware
+        with open(s19_path) as f:
+            img = parse_s19(f.read())
+        want_crc = zlib.crc32(img.get(cfg['base'], cfg['info'] - cfg['base'])) & 0xFFFFFFFF
+        fields = struct.unpack('<6I', img.get(cfg['info'], 24))
+        magic, version, end, crc, btime, meta = fields
+        assert magic == APP_IMAGE_MAGIC and version == APP_IMAGE_VERSION, 'header broken'
+        assert end == cfg['info'], 'imageEnd not patched to the slot info addr'
+        assert crc == want_crc, 'crc32 patch failed: 0x%08X != 0x%08X' % (crc, want_crc)
+        assert btime == build_time, 'buildTime patch failed'
+        assert meta == (zlib.crc32(struct.pack('<5I', APP_IMAGE_MAGIC,
+                                               APP_IMAGE_VERSION, cfg['info'],
+                                               want_crc, build_time)) & 0xFFFFFFFF), \
+            'metaCrc does not cover the first 20 bytes'
+        # the untouched image body must survive byte-exact
+        assert img.get(cfg['base'], len(body)) == body, 'body corrupted'
+        # every emitted record must carry a valid checksum
+        with open(s19_path) as f:
+            for line_ in f.read().splitlines():
+                parts = _srec_parts(line_.strip())
+                if parts is not None:
+                    _, count, raw = parts
+                    assert raw[-1] == (~(count + sum(raw[:-1]))) & 0xFF, 'record checksum broken'
+        print('selftest slot %s OK (end=0x%08X crc=0x%08X time=%d meta=0x%08X)'
+              % (slot, end, crc, btime, meta))
+
+    # negative gate 1: a non-sentinel crc field must be refused (double patch)
+    cfg = APP_SLOTS['a']
+    info_bad = struct.pack('<6I', APP_IMAGE_MAGIC, APP_IMAGE_VERSION,
+                           cfg['info'], 0xDEADBEEF, APP_SENTINEL_TIME, 0) + b'\xFF' * 8
+    bad_path = os.path.join(tmpdir, 'bad.s19')
+    with open(bad_path, 'w') as f:
+        f.write('\n'.join([srec(cfg['base'], body),
+                           srec(cfg['info'], info_bad[:16]),
+                           srec(cfg['info'] + 16, info_bad[16:])]) + '\n')
+    try:
+        patch_app_slot(bad_path, bad_path, 'a', build_time)
+        assert False, 'already-patched image was accepted'
+    except PatchError:
+        pass
+
+    # negative gate 2: a v1 image (version 1, "PATC" only) must be refused
+    info_v1 = struct.pack('<6I', APP_IMAGE_MAGIC, 1,
+                          APP_SENTINEL_END, APP_SENTINEL_CRC,
+                          APP_SENTINEL_TIME, 0) + b'\xFF' * 8
+    v1_path = os.path.join(tmpdir, 'v1.s19')
+    with open(v1_path, 'w') as f:
+        f.write('\n'.join([srec(cfg['base'], body),
+                           srec(cfg['info'], info_v1[:16]),
+                           srec(cfg['info'] + 16, info_v1[16:])]) + '\n')
+    try:
+        patch_app_slot(v1_path, v1_path, 'a', build_time)
+        assert False, 'v1 image was accepted'
+    except PatchError:
+        pass
+
+    # corrupt-checksum rejection (parser hardening, unchanged behavior)
+    lines = []
+    with open(os.path.join(tmpdir, 'slot_a.s19')) as f:
+        lines = f.read().splitlines()
     lines[0] = lines[0][:-2] + '00'   # break the checksum of the first record
     try:
         parse_s19('\n'.join(lines) + '\n')
         assert False, 'corrupt checksum was accepted'
     except PatchError:
         pass
-    print('selftest OK (crc 0x%08X patched, verified, checksums enforced)' % crc)
+
+    print('selftest OK (both slots: imageEnd/crc32/buildTime/metaCrc patched, '
+          'verified; sentinel + version gates enforced)')
 
 
 def main(argv):
     if len(argv) >= 2 and argv[1] == 'selftest':
         selftest()
         return 0
-    if len(argv) >= 4 and argv[1] == 'app':
-        patch_app(argv[2], argv[3])
+    if len(argv) >= 6 and argv[1] == 'app' and argv[2] == '--slot':
+        slot = argv[3].lower()
+        if slot not in APP_SLOTS:
+            print('unknown slot %r - use --slot a|b' % argv[3])
+            return 1
+        patch_app_slot(argv[4], argv[5], slot, git_head_epoch())
         return 0
     if len(argv) >= 5 and argv[1] == 'driver':
         patch_driver(argv[2], argv[3], argv[4])
