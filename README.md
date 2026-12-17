@@ -18,13 +18,13 @@ This project implements a cute software architecture (QSAR) for S32K144 automoti
 
 This layered software architecture runs on the S32K144 microcontroller. All modules adopt a one-way downward dependency to decouple the software logic from the underlying hardware.
 
-1. **Application** implements business logic, relying on **Middleware** and **RTOS**. **Middleware** encapsulates **Communication Service Layer**, **Communication Abstraction Layer** and **Hardware Abstraction Layer** with unified public APIs.
+1. **Application** implements business logic and the ASW scheduling entry points (`App/src/app_cycle.c`): thin init/run functions handed to the RTOS periodic skeleton via the `RTOS_CyclicTasks` callback table (assembled in `main.c`). It calls **Middleware** services directly, and hosts the **J1939 integration** (`App/Integration/`: the CanIf glue + the Open-SAE-J1939 stack) serviced from its 10ms entry. **Middleware** encapsulates **Communication Service Layer**, **Communication Abstraction Layer** and **Hardware Abstraction Layer** with unified public APIs.
 
 2. Within **Middleware**, **Communication Service Layer** invokes **Communication Abstraction Layer** for communication logic processing.
 
 3. **Communication Abstraction Layer** and **Hardware Abstraction Layer** depend on low‑level **MCAL** drivers to access peripheral hardware.
 
-4. **RTOS** obtains the system clock from the **MCAL** to implement task scheduling.
+4. **RTOS** obtains the system clock from the **MCAL** to implement task scheduling; its `Rtos/CyclicTasks/` skeleton creates the 1/5/10/50/100ms cyclic threads and only invokes the App entry points through the callback table (no upward static dependency).
 
 ![alt text](Documents/QSAR.png)
 
@@ -34,9 +34,11 @@ Project file structure is corresponding to the software architecture.
 
 ```
  S32K144_QSAR/ #Root 
- ├──App/ #Application
-     └──inc/ 
-     └──src/ 
+ ├──App/ #Application (business logic + ASW scheduling entry points)
+     └──inc/ #app_cycle.h: ASW cyclic entry points (RTOS_CyclicTasks table)
+     └──src/ #app_cycle.c implementations + main.c (table assembly)
+     └──Integration/ #J1939 integration: J1939_Stack glue (CanIf, CAN1)
+         └──J1939/ #Open-SAE-J1939 open source stack (MIT), see Reference
      └──CMakeLists.txt 
  ├──Boot/ #Bootloader (bare-metal: no RTOS, no App; validates & jumps to App)
      └──inc/ 
@@ -55,8 +57,7 @@ Project file structure is corresponding to the software architecture.
  ├──Middleware/Intermediate Layer between App and low‑level MCAL drivers
      └──api/ #Public application‑oriented header files
      └──Cal/ #Communication Abstraction Layer
-     └──Csl/ #Communication Service Layer (CanTp, Uds, J1939_Stack glue)
-         └──J1939/ #Open-SAE-J1939 open source stack (MIT), see Reference
+     └──Csl/ #Communication Service Layer (CanTp, Uds, Flex_Can)
      └──Hal/ #Hardware Abstraction Layer (oled, w25qxx, Fls_Test)
      └──CMakeLists.txt 
  ├──Platform/ #Platform files provided from S32DS 
@@ -65,8 +66,9 @@ Project file structure is corresponding to the software architecture.
      └──nvic/ 
      └──Startup_Code/ 
      └──CMakeLists.txt 
- ├──Rtos/ #Real-Time Operation System (FreeRTOS adopted) 
-     └──CMakeLists.txt  
+ ├──Rtos/ #Real-Time Operation System (FreeRTOS adopted)
+     └──CyclicTasks/ #periodic task skeleton: 1/5/10/50/100ms threads calling the ASW entries via callback table
+     └──CMakeLists.txt
  ├──cmake/ #Compilation manner used by Cmake & Ninja
      └──build.bat
      └──clean&build.bat
@@ -283,4 +285,4 @@ Behavior beyond sending the frames:
 - Reference for **CMake & Ninja** build system comes from author: https://gitee.com/qq353838430
 - Reference for  **Makefile build**  solution comes from  _PlatformIntegration_TS_T40D2M10I1R0_  provided by  _S32K1XX_MCAL_4.3_RTM_1.0.1_  (no demo suppied after this version).
 - The MCAL original source code under `Mcal/Mcal_Modules/` is supplied by NXP. It is not uploaded to the repository due to copyright restrictions.
-- The J1939 protocol stack under `Middleware/Csl/J1939/` is based on [Open-SAE-J1939](https://github.com/DanielMartensson/Open-SAE-J1939) by Daniel Mårtensson (MIT license, included in `Middleware/Csl/J1939/LICENSE`); the platform glue (`INTERNAL_CALLBACK`) and persistence stubs were adapted for this project.
+- The J1939 protocol stack under `App/Integration/J1939/` is based on [Open-SAE-J1939](https://github.com/DanielMartensson/Open-SAE-J1939) by Daniel Mårtensson (MIT license, included in `App/Integration/J1939/LICENSE`); the platform glue (`INTERNAL_CALLBACK`) and persistence stubs were adapted for this project.

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 file(GLOB_RECURSE RTOS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/CyclicTasks/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/CMSIS_RTOS_V2/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/portable/GCC/ARM_CM4F/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/portable/MemMang/*.c
