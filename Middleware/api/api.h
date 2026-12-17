@@ -21,7 +21,5 @@
 #include "Flex_Can.h"
 #include "CanTp.h"
 #include "Uds.h"
-/*J1939_Stack.h moved to the App module (App/Integration/J1939_Stack.h):
-Middleware must not depend on the layer above it*/
 
 #endif
