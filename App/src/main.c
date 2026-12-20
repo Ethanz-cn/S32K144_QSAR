@@ -1,22 +1,16 @@
 /**
-*    @file        main.c
-*    @version     1.0.1
-*
-*    @brief       Integration Framework -  main function
-*     
-*    (c) Copyright 2006-2016 Freescale Semiconductor, Inc. 
-*       Copyright 2017-2018 NXP
-*    All Rights Reserved.
-*
-*    This file contains sample code only. It is not part of the production code deliverables.
-*/       
-/*=================================================================================================
-*    Platform      :      ARM
-*    Build Version :      S32K14x_MCAL_1_0_1_RTM_ASR_REL_4_3_REV_0001_20190620
-*
-==================================================================================================*/
-/*==================================================================================================
-====================================================================================================*/
+ *-----------------------------------------------------------------------------
+ * Project: S32K144_QSAR Project
+ * Module: App
+ * FileName: main.c
+ * Author: Ethan_z
+ * CreateDate: 2026-07-11
+ * Description: Application image entry point: Middleware bring-up, A/B slot
+ *              handshake consume, RTOS kernel bootstrap and cyclic thread
+ *              creation. Originally adapted from the NXP S32K144EBS sample
+ *              main (c) Freescale/NXP, rewritten for this project.
+ *-----------------------------------------------------------------------------
+ */
 
 #ifdef __cplusplus
 extern "C"{
@@ -30,6 +24,9 @@ extern "C"{
 ==================================================================================================*/
 #include "main_includes.h"
 #include "image_info.h"
+#include "app_cycle.h"      /*ASW scheduling entry points (the callback table)*/
+#include "cyclic_tasks.h"   /*Rtos/CyclicTasks: periodic thread skeleton*/
+#include "cmsis_os.h"       /*osKernelInitialize/osKernelStart*/
 
 /*==================================================================================================
                                         LOCAL MACROS
@@ -67,17 +64,10 @@ extern "C"{
 /**
 @brief A/B slot this image runs from (APP_SLOT_A/APP_SLOT_B, Common/AppSlots.h),
        consumed once from the Boot handshake before the RTOS starts - the
-       OLED task only reads it (App/inc/image_info.h).
+       50ms cycle first frame formats it into the OLED runtime line
+       (App/src/app_cycle.c, App/inc/image_info.h).
 */
 uint8 g_appRunningSlot = APP_SLOT_NONE;
-
-/**
-@brief This is the global variable that holds all the sample app specific data
-*/
-/*
-extern volatile SampleAppData_T  stSampleAppData;
-static SampleAppData_T * p_stSampleAppData = (SampleAppData_T *)&stSampleAppData;
-*/
 
 /*==================================================================================================
                                    LOCAL FUNCTION PROTOTYPES
@@ -88,24 +78,33 @@ static SampleAppData_T * p_stSampleAppData = (SampleAppData_T *)&stSampleAppData
                                        LOCAL FUNCTIONS
 ==================================================================================================*/
 
+/**
+@brief ASW scheduling table: entry point implementations in App/src/app_cycle.c,
+       consumed by the Rtos/CyclicTasks periodic skeleton. init runs once per
+       task, run every cycle; NULL_PTR entries are skipped by the skeleton
+       (task1ms/task100ms have no init job).
+*/
+static const RTOS_CyclicTasks g_cyclicTasks =
+{
+    .task1ms   = {NULL_PTR,           App_Task_1ms_Run},
+    .task5ms   = {App_Task_5ms_Init,  App_Task_5ms_Run},
+    .task10ms  = {App_Task_10ms_Init, App_Task_10ms_Run},
+    .task50ms  = {App_Task_50ms_Init, App_Task_50ms_Run},
+    .task100ms = {NULL_PTR,           App_Task_100ms_Run},
+};
 
 /*==================================================================================================
                                        GLOBAL FUNCTIONS
 ==================================================================================================*/
 
 /**
-@brief   Main function of the sample application using Leds.
-@details The sample configures the processor and uses leds and keys from the mainboard the following way:
-                LED1 - Light intensity controlled by Potentiometer
-                LED2 - Will stay ON while Key1 is pressed and will go OFF when watchdog will run out
-                LED3 - Blinking driven by GPT
-                LED4 - Always ON
-                KEY1 - disable watchdog and switch on the LED2
-          The function will never return.
-@return Returns ok
-@retval 0 - Ok
-@pre None
-@post None
+@brief   Application image entry point.
+@details Brings up the Middleware (Hal_Init), consumes the A/B slot handover
+         the Boot wrote before the jump, then hands over to the RTOS: kernel
+         initialization, creation of the 1/5/10/50/100ms cyclic threads
+         (Rtos/CyclicTasks skeleton, driven by g_cyclicTasks above with the
+         ASW entry points of App/src/app_cycle.c) and scheduler start.
+@return  Never returns (osKernelStart does not come back).
 */
 
 int main(void)
@@ -115,11 +114,15 @@ int main(void)
 
     /*A/B slot handshake consume: must run before anything can overwrite
     the block (the UDS 10 02 flashing handover writes it, App/src/image_info.c
-    documents the protocol) - the OLED task formats g_appRunningSlot only*/
+    documents the protocol) - the 50ms cycle first frame formats it only*/
     g_appRunningSlot = App_GetRunningSlot();
 
-    osKernelInitialize();  /* Call init function for freertos objects (in freertos.c) */
-    MX_FREERTOS_Init();
+    osKernelInitialize();
+
+    /*Create the 1/5/10/50/100ms cyclic threads (Rtos/CyclicTasks skeleton);
+    the bodies call the ASW entry points of g_cyclicTasks above (implementations
+    in App/src/app_cycle.c, incl. the J1939 stack service in the 10ms slot)*/
+    RTOS_CyclicTasks_Create(&g_cyclicTasks);
 
     /* Start scheduler */
     osKernelStart();

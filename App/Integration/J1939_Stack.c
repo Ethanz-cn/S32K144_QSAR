@@ -1,7 +1,7 @@
 /**
  *-----------------------------------------------------------------------------
  * Project: S32K144_QSAR Project
- * Module: Csl
+ * Module: App (Integration)
  * FileName: J1939_Stack.c
  * Author: Ethan_z
  * CreateDate: 2026-11-08
@@ -12,7 +12,10 @@
 #include "J1939_Stack.h"
 #include "Manual_CanIf.h"
 #include "Hardware.h"
-// #include "cmsis_os.h"
+/*J1939_Stack_MainFunction runs in the App 10ms cycle; the TP pacing delay
+needs the CMSIS-RTOS2 API - legal here, the App layer owns its yielding
+waits (see also ext_flash.c)*/
+#include "cmsis_os.h"
 
 /*Driver reports/strips the extended flag in bit31*/
 #define J1939_ID_MASK_29BIT  0x1FFFFFFFUL

@@ -1,7 +1,7 @@
 /**
  *-----------------------------------------------------------------------------
  * Project: S32K144_QSAR Project
- * Module: Csl
+ * Module: App (Integration)
  * FileName: J1939_Stack.h
  * Author: Ethan_z
  * CreateDate: 2026-11-08
